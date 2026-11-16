@@ -7,7 +7,8 @@ import { render } from '../render/render.js'
 import { createMenu } from '../ui/menu.js'
 import { createTuningPanel } from '../ui/tuning.js'
 import { lerp } from '../util/math.js'
-import { aimPoint, mouseLocked, setupControls, takeInput, updateMouseLock } from './controls.js'
+import { aimPoint, mouseLocked, padStyle, setupControls, takeInput, updateGamepad, updateMouseLock, usingController } from './controls.js'
+import { loadPadBinds, padBinds, padButtonName } from './gamepad.js'
 import { createMapEditor, loadMyMaps } from './customMaps.js'
 import { binds, keyName, loadBinds } from './keybinds.js'
 import { onMenuAction } from './menus.js'
@@ -33,6 +34,7 @@ export function boot() {
   loadMyMaps()
   loadSettings(game)
   loadBinds()
+  loadPadBinds()
   app.menu = createMenu(onMenuAction)
   showSettings()
   app.menu.showGraphics(graphics)
@@ -65,11 +67,13 @@ function update(ms) {
   last = ms
   ui.fps = lerp(ui.fps, 1 / Math.max(elapsed, 1e-3), 0.05)
   ui.overlay = editor.active ? editor.drawOverlay : null
+  updateGamepad()
   ui.aim = aimPoint()   // (for the aim line)
   updateMouseLock()
-  ui.crosshair = mouseLocked()   // (the real cursor is hidden while it's locked)
+  document.documentElement.classList.toggle('pad-mode', usingController())   // (hides the cursor: see menu.css)
+  ui.crosshair = mouseLocked() && !usingController()   // (the real cursor is hidden while it's locked; a controller aims with the sight alone)
   ui.damageNumbers = prefs.damageNumbers
-  ui.harvestKey = keyName(binds.harvest, true)   // (for the bubble over a patch you could pick)
+  ui.harvestKey = usingController() ? padButtonName(padBinds.harvest, padStyle(), true) : keyName(binds.harvest, true)   // (for the bubble over a patch you could pick)
   if (editor.active) {   // the game holds still while you edit
     holdStill()
     app.snap = editor.snapshot()

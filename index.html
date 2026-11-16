@@ -45,7 +45,9 @@
     </div>
     <div class="screen" data-screen="join" data-title="Join Game">
       <p class="label">Enter join code</p>
-      <input data-input="join-code" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE">
+      <input data-input="join-code" data-pad-skip maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE">
+      <!-- a controller's keyboard for the code (only while you're on a controller: see menu.css; built in ui/menu.js) -->
+      <div class="code-keys"><div class="code-grid"></div></div>
       <button class="primary" data-act="connect">Join</button>
       <p class="status" data-text="join-status"></p>
       <button class="primary hidden" data-act="update" data-show="update">Update Now</button>
@@ -84,12 +86,11 @@
         <div class="toggle-row"><span>Damage Numbers</span><button class="pk-on" data-act="pref-toggle:damageNumbers">Off</button></div>
         <div class="toggle-row"><span>Lock Mouse</span><button class="pk-on" data-act="pref-toggle:lockMouse">Off</button></div>
       </div>
-      <!-- your keybinds: click one, then press the key or mouse button for it -->
+      <!-- your binds, keyboard and controller: click one, then press the key, mouse button or controller button for it -->
       <div class="tab-panel" data-tab="controls">
         <div class="bind-list"></div>
         <p class="label note" data-text="bind-hint">Press a key or mouse button (Esc to cancel)</p>
         <button data-act="reset-binds">Reset to Defaults</button>
-        <div class="toggle-row soon"><span>Controller</span><button class="pk-on" disabled>Coming soon</button></div>
       </div>
       <!-- graphics and accessibility: rows built from GRAPHICS (app/graphics.js) -->
       <div class="tab-panel gfx-list" data-tab="graphics"></div>

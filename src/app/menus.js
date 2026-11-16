@@ -12,7 +12,10 @@ import {
   copyExportCode, duplicateBuiltin, importMapCode, myMapAction, newMap, openEditor, playtestId, showMyMaps,
 } from './customMaps.js'
 import { describeSession, friendCount, hostCode, joinGame, leaveSession, mode, playingAlone, startHosting } from './session.js'
-import { captureBind } from './controls.js'
+import { captureBind, capturePadBind, padStyle, stopCapture } from './controls.js'
+import { padBinds, resetPadBinds, setPadBind } from './gamepad.js'
+import { highlightAct } from './menuNav.js'
+import { CODE_LENGTH } from '../net/protocol.js'
 import { feedbackReady, feedbackWait, sendFeedback } from './feedback.js'
 import { changeGraphics, toggleFullscreen } from './graphics.js'
 import { binds, resetBinds, setBind } from './keybinds.js'
@@ -27,6 +30,9 @@ let settingsTab = 'gameplay'    // Settings' open tab (kept while the page is op
 let feedbackCategory = 'Bug'    // Feedback's picked category
 
 // what the Feedback screen says after Send, by sendFeedback's status
+// the Controls tab's binds, keyboard and controller (waiting: 'key:jump' / 'pad:jump', the one waiting for its new key or button)
+const showBinds = (waiting = null) => app.menu.showBinds({ keys: binds, pad: padBinds, style: padStyle() }, waiting)
+
 const FEEDBACK_TEXT = {
   sent: () => 'Thanks! We got it.',
   empty: () => 'Write something first.',
@@ -44,7 +50,13 @@ const ACTIONS = {
   'play-back': () => { app.menu.show('main'); app.menu.setText('main-status', '') },
   'host-setup': () => openMatchSettings('host-setup'),
   'practice-setup': () => openMatchSettings('practice-setup'),
-  'show-join': () => { app.menu.show('join'); app.menu.setText('join-status', ''); app.menu.setShown('update', false) },
+  'show-join': () => {
+    app.menu.show('join')
+    app.menu.setText('join-status', '')
+    app.menu.setShown('update', false)
+  },
+  // the controller's keyboard for the code: once it's all there, on to Join
+  'code-key': ch => { if (app.menu.typeJoinCode(ch) && app.menu.joinCode.length === CODE_LENGTH) highlightAct('connect') },
   connect: () => joinGame(app.menu.joinCode),
   update: () => {
     // the hosted page: fetch it fresh (so the reload can't come from the browser's cache) and reload;
@@ -92,7 +104,7 @@ const ACTIONS = {
     settingsReturnTo = app.menu.screen
     app.menu.show('settings', { solid: app.menu.solid })
     app.menu.showTab(settingsTab)
-    app.menu.showBinds(binds)
+    showBinds()
   },
   'settings-tab': name => { settingsTab = name; app.menu.showTab(name) },
   'settings-done': () => closeSettings(),
@@ -100,13 +112,22 @@ const ACTIONS = {
   gfx: (name, value) => changeGraphics(name, value),   // (graphics and accessibility: see app/graphics.js)
   fullscreen: () => toggleFullscreen(),
   bind: action => {
-    app.menu.showBinds(binds, action)
+    stopCapture()
+    showBinds('key:' + action)
     captureBind(code => {
       if (code) setBind(action, code)
-      app.menu.showBinds(binds)
+      showBinds()
     })
   },
-  'reset-binds': () => { resetBinds(); app.menu.showBinds(binds) },
+  padbind: action => {
+    stopCapture()
+    showBinds('pad:' + action)
+    capturePadBind(button => {
+      if (button !== null) setPadBind(action, button)
+      showBinds()
+    })
+  },
+  'reset-binds': () => { stopCapture(); resetBinds(); resetPadBinds(); showBinds() },
   'pk-toggle': k => changeSpawns(st => { st[k].on = !st[k].on }),
   'pk-rate': (k, rate) => changeSpawns(st => { st[k].rate = rate }),
 

@@ -5,9 +5,11 @@
 import { MATCH_MODES } from '../game/match.js'
 import { PUMPKIN_TYPES, RATE_LABELS, SPAWNABLE_TYPES, SPAWN_RATES } from '../game/pumpkinTypes.js'
 import { BIND_ACTIONS, keyName } from '../app/keybinds.js'
+import { padButtonName } from '../app/gamepad.js'
 import { CATEGORIES, LIMITS } from '../app/feedback.js'
 import { GRAPHICS, canFullscreen } from '../app/graphics.js'
 import { BUILTIN_MAP_IDS, MAPS, mapIds } from '../maps/builtin.js'
+import { CODE_ALPHABET, CODE_LENGTH } from '../net/protocol.js'
 import { GAME_VERSION } from '../version.js'
 import { createTitleArt } from './titleArt.js'
 
@@ -34,9 +36,10 @@ export function createMenu(onAction) {
       <button class="pk-on" data-act="pk-toggle:${k}">On</button>
       <div class="seg">${rates.map(r => `<button data-act="pk-rate:${k}:${r}">${RATE_LABELS[r]}</button>`).join('')}</div>
     </div>`).join('')
-  // keybinds: one row per action
-  root.querySelector('.bind-list').innerHTML = BIND_ACTIONS.map(([action, label]) =>
-    `<div class="toggle-row"><span>${label}</span><button class="bind" data-act="bind:${action}"></button></div>`).join('')
+  // binds: one row per action, its key and its controller button
+  root.querySelector('.bind-list').innerHTML = '<div class="toggle-row bind-head"><span></span><span>Keyboard</span><span>Controller</span></div>' +
+    BIND_ACTIONS.map(([action, label]) => `<div class="toggle-row"><span>${label}</span>` +
+      `<button class="bind" data-act="bind:${action}"></button><button class="bind" data-act="padbind:${action}"></button></div>`).join('')
   // graphics and accessibility settings: one row each on its tab, from GRAPHICS (choices: a segmented row;
   // a slider: a range with its value), plus Fullscreen at the end of Graphics (if the browser can)
   for (const [name, spec] of Object.entries(GRAPHICS)) {
@@ -65,6 +68,7 @@ export function createMenu(onAction) {
   root.querySelector('.dup-builtin').innerHTML = BUILTIN_MAP_IDS.map(id => `<button data-act="dup:${id}">${MAPS[id].name}</button>`).join('')
   const mapCodeInput = root.querySelector('[data-input=map-code]'), exportInput = root.querySelector('[data-input=export-code]')
   const codeInput = root.querySelector('[data-input=join-code]')
+  root.querySelector('.code-grid').innerHTML = [...CODE_ALPHABET].map(c => `<button data-act="code-key:${c}">${c}</button>`).join('')
   // Feedback: the category buttons, and the message's character count as you type
   root.querySelector('.feedback-cats').innerHTML = CATEGORIES.map(c => `<button data-act="feedback-cat:${c}">${c}</button>`).join('')
   const messageInput = root.querySelector('[data-input=feedback-message]')
@@ -99,6 +103,17 @@ export function createMenu(onAction) {
     // show/hide elements marked data-show="key"
     setShown(key, shown) { for (const el of root.querySelectorAll(`[data-show=${key}]`)) el.classList.toggle('hidden', !shown) },
     get joinCode() { return codeInput.value.trim().toUpperCase() },
+    // the controller's keyboard for the code: one more character (true if there was room), or one off the end (true if there was one)
+    typeJoinCode(ch) {
+      if (codeInput.value.length >= CODE_LENGTH) return false
+      codeInput.value += ch
+      return true
+    },
+    deleteJoinCode() {
+      if (!codeInput.value) return false
+      codeInput.value = codeInput.value.slice(0, -1)
+      return true
+    },
     get mapCode() { return mapCodeInput.value },
     // the Feedback screen: what's typed in it, the picked category, and emptying it after a send
     // (system: whether they ticked Send System Information)
@@ -146,16 +161,22 @@ export function createMenu(onAction) {
         b.textContent = on ? 'On' : 'Off'
       }
     },
-    // Settings' Controls tab: each action's key (waiting: the action waiting for its new key)
-    showBinds(binds, waiting = null) {
+    // Settings' Controls tab: each action's key and controller button. keys, pad: the binds (keybinds.js,
+    // gamepad.js); style: how to name controller buttons; waiting: 'key:jump' / 'pad:jump', the one waiting for a new one.
+    showBinds({ keys, pad, style }, waiting = null) {
+      const kinds = { key: { act: 'bind', binds: keys, name: keyName }, pad: { act: 'padbind', binds: pad, name: b => padButtonName(b, style) } }
       for (const [action] of BIND_ACTIONS) {
-        const b = root.querySelector(`[data-act="bind:${action}"]`)
-        b.textContent = action === waiting ? 'Press…' : keyName(binds[action])
-        b.classList.toggle('waiting', action === waiting)
-        b.classList.toggle('unbound', !binds[action] && action !== waiting)
+        for (const [kind, { act, binds, name }] of Object.entries(kinds)) {
+          const b = root.querySelector(`[data-act="${act}:${action}"]`), wait = waiting === `${kind}:${action}`
+          b.textContent = wait ? 'Press…' : name(binds[action])
+          b.classList.toggle('waiting', wait)
+          b.classList.toggle('unbound', (binds[action] === null || binds[action] === undefined) && !wait)
+        }
       }
       // (the hint keeps its space when hidden, so the buttons under it don't jump)
-      root.querySelector('[data-text=bind-hint]').style.visibility = waiting ? '' : 'hidden'
+      const hint = root.querySelector('[data-text=bind-hint]')
+      hint.style.visibility = waiting ? '' : 'hidden'
+      if (waiting) hint.textContent = waiting.startsWith('pad:') ? 'Press a controller button (Start or Esc to cancel)' : 'Press a key or mouse button (Esc to cancel)'
     },
     // the graphics and accessibility settings' current choices (values: by name, as app/graphics.js keeps them)
     showGraphics(values) {

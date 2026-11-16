@@ -79,6 +79,11 @@
 #menu .toggle-row button { padding: 8px 6px 5px; font-size: 13px; }
 #menu .bind-list { display: flex; flex-direction: column; gap: 12px; }
 #menu .toggle-row button.bind { width: 128px; }
+#menu .toggle-row button.bind + button.bind { margin-left: 8px; }
+#menu .bind-list .toggle-row > span:first-child { flex: 1; text-align: left; }   /* (the action's name; its key and controller button side by side after it) */
+#menu .bind-head { margin-bottom: -4px; font-size: 13px; }
+#menu .bind-head span:not(:first-child) { width: 128px; }
+#menu .bind-head span:last-child { margin-left: 8px; }
 #menu .toggle-row button.bind.waiting { --edge: var(--pumpkin-edge); background: var(--pumpkin); color: var(--white); }
 #menu .toggle-row button.bind.unbound { color: var(--hit); }
 #menu .pk-row.off .pk-name, #menu .pk-row.off .seg { opacity: 0.35; }
@@ -120,7 +125,6 @@
 #menu[data-screen=settings] .card { width: min(500px, calc(100vw - 32px)); }   /* (room for 4 tabs and the graphics rows) */
 #menu .tab-panel { display: none; flex-direction: column; gap: 16px; min-height: 440px; }
 #menu .tab-panel.active { display: flex; }
-#menu .toggle-row.soon button { width: 128px; }   /* (not built yet: shown disabled) */
 
 /* Feedback: plain text boxes (.field), labels over them, a character count */
 #menu input.field, #menu textarea.field {
@@ -162,3 +166,20 @@
 #menu .info:hover .tip, #menu .info:focus .tip { display: block; }
 #menu .info .tip ul { margin: 6px 0 0; padding-left: 16px; }
 #menu .info .tip li + li { margin-top: 2px; }
+/* the join code's keyboard, for a controller (only while you're on one) */
+#menu .code-keys { display: none; flex-direction: column; gap: 8px; }
+html.pad-mode #menu .code-keys { display: flex; }
+#menu .code-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 11px 6px; }   /* (room between rows for the ring) */
+#menu .code-grid button { --edge: var(--paper-edge-edge); padding: 9px 0 6px; background: var(--paper-edge); color: var(--ink); font-size: 18px; }
+/* the button a controller is on (see app/menuNav.js): a ring round the button and its ledge, a hair off it, small enough
+   to fit the 4px between buttons in a row; dark round the orange buttons on a card, light round Play on the backdrop */
+#menu button.pad-focus { --ring: var(--pumpkin); position: relative; }
+#menu button.primary.pad-focus { --ring: var(--ink); }
+#menu[data-screen=main] button.primary.pad-focus { --ring: var(--paper); }
+#menu button.pad-focus::after {
+  content: ''; position: absolute; inset: -3.5px -3.5px -7.5px; border: 2.5px solid var(--ring); border-radius: inherit; pointer-events: none;
+}
+#menu :is(input, textarea).pad-focus { outline: 2.5px solid var(--pumpkin); outline-offset: 1px; }   /* (no ::after on these) */
+/* on the controller: no cursor, and the menu ignores where the hidden mouse sits (no hover look on a button the ring isn't on) */
+html.pad-mode, html.pad-mode * { cursor: none !important; }
+html.pad-mode #menu { pointer-events: none; }

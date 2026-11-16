@@ -16,11 +16,12 @@
 import { PATCH_STATES } from '../game/patches.js'
 import { PUMPKIN_TYPE_NAMES } from '../game/pumpkinTypes.js'
 
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'   // no 0/O or 1/I look-alikes
+export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'   // no 0/O or 1/I look-alikes
+export const CODE_LENGTH = 4
 
 export function makeCode() {
   let code = ''
-  for (let i = 0; i < 4; i++) code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]
+  for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]
   return code
 }
 
