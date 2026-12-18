@@ -5,14 +5,15 @@
 import { CONFIG, MAX_PLAYERS, PLAYER_COLORS, PLAYER_COLOR_NAMES } from '../../config.js'
 import { CANNON, CANNON_FACES, cannonParts, cannonPath, clampAim, mountPoint } from '../../game/cannons.js'
 import { BALE } from '../../game/level.js'
+import { restingPlanks } from '../../game/planks.js'
 import { PUMPKIN_TYPES, SPAWNABLE_TYPES } from '../../game/pumpkinTypes.js'
 import { MAPS } from '../../maps/builtin.js'
 import { MAP_LIMITS, checkMap, fillSpawns, roomToStand, toRuntimeMap } from '../../maps/mapData.js'
 import { THEMES, skyColor } from '../../maps/themes.js'
 import { drawBale, drawBonfire, drawCannon, drawPitchforks } from '../../render/level.js'
-import { EDITOR, font } from '../../render/palette.js'
+import { EDITOR, LEVEL, font } from '../../render/palette.js'
 import { drawPumpkin } from '../../render/pumpkins.js'
-import { EDITOR_MAP_ID, EDITOR_TOOLS, PIECE_FIELDS, PIECE_KINDS, PIECE_NAMES, TOOL_KINDS, cannonSpeedAt, drawSpawnMarker, moverEnd, pieceBox, pieceHandles } from './tools.js'
+import { EDITOR_MAP_ID, EDITOR_TOOLS, PIECE_FIELDS, PIECE_KINDS, PIECE_NAMES, TOOL_KINDS, cannonSpeedAt, chainLine, drawSpawnMarker, moverEnd, onChain, pieceBox, pieceHandles } from './tools.js'
 import { hexA } from '../../util/color.js'
 import { clamp, r3 } from '../../util/math.js'
 
@@ -59,6 +60,8 @@ export function createEditor(canvas, view, hooks) {
   // --- editing the map (every change goes through here, for undo) ---
   const json = () => JSON.stringify(def)
   const piece = p => p && def[p.kind] && def[p.kind][p.index]
+  const plankOf = (kind, o) => (kind === 'chains' ? def.planks[o.plank] : undefined)   // (a chain's plank: where it's drawn from)
+  const boxOf = (kind, o) => pieceBox(kind, o, plankOf(kind, o))
   function commit(before) {
     if (before !== json()) {
       undo.push(before)
@@ -71,6 +74,10 @@ export function createEditor(canvas, view, hooks) {
   const change = fn => { const before = json(); fn(); commit(before) }
   // after any change: rebuild the drawn map and the checks
   function refresh() {
+    for (const c of def.chains) {   // (a plank made smaller: its chains stay on it)
+      const p = def.planks[c.plank]
+      if (p) { c.ax = r3(clamp(c.ax, -p.w / 2, p.w / 2)); c.ay = r3(clamp(c.ay, -p.h / 2, p.h / 2)) }
+    }
     MAPS[EDITOR_MAP_ID] = toRuntimeMap(def)
     problems = checkMap(def)
     if (sel && !piece(sel)) sel = null
@@ -126,9 +133,18 @@ export function createEditor(canvas, view, hooks) {
     const toMiddle = m.x < W / 2 ? 1 : -1, out = CANNON_FACES[m.face]
     return clampAim(m.face, m.face === 'top' || m.face === 'bottom' ? out - toMiddle * Math.sign(out) * 45 : out + (out === 0 ? 20 : -20))
   }
+  // a chain's hook at (x, y): on the side of a platform or wall if one's close, else floating right there
+  function hookAt(x, y, free) {
+    const m = mountPoint(def.platforms, x, y, 0.6)
+    return m ? { hx: m.x, hy: m.y } : { hx: clamp(snap(x, free), 0, W), hy: clamp(snap(y, free), 0, H) }
+  }
+  // the spot on plank p nearest (x, y), from its middle (where a chain holds it)
+  const onPlank = (p, x, y, free) => ({ ax: r3(clamp(snap(x, free) - p.x, -p.w / 2, p.w / 2)), ay: r3(clamp(snap(y, free) - p.y, -p.h / 2, p.h / 2)) })
+  const plankUnder = (x, y) => def.planks.findIndex(p => Math.abs(x - p.x) <= p.w / 2 + 0.15 && Math.abs(y - p.y) <= p.h / 2 + 0.15)
   function placePiece(kind, o, x, y, free, index) {
     if (kind === 'cannons') mountCannon(o, x, y, free)
-    else if (kind === 'platforms' || kind === 'movers') {   // keep the edges on the grid
+    else if (kind === 'chains') Object.assign(o, hookAt(x, y, free))
+    else if (kind === 'platforms' || kind === 'movers' || kind === 'planks') {   // keep the edges on the grid
       o.x = r3(snap(x - o.w / 2, free) + o.w / 2)
       o.y = r3(snap(y - o.h / 2, free) + o.h / 2)
     } else placeOnGround(kind, o, x, y, free, index)
@@ -139,6 +155,7 @@ export function createEditor(canvas, view, hooks) {
     for (const kind of PIECE_KINDS) {
       let best = null, bestArea = Infinity
       def[kind].forEach((o, index) => {
+        if (kind === 'chains') { if (onChain(o, def.planks[o.plank], x, y)) best = { kind, index }; return }   // (by its line, not its box)
         const b = pieceBox(kind, o)
         const area = (b.x1 - b.x0) * (b.y1 - b.y0)
         // (smallest first, so a ledge in front of a big wall is easy to pick)
@@ -152,7 +169,7 @@ export function createEditor(canvas, view, hooks) {
     const o = piece(sel)
     if (!o) return null
     const r = 9 / view.s
-    const h = pieceHandles(sel.kind, o).find(([, hx, hy]) => Math.abs(x - hx) < r && Math.abs(y - hy) < r)
+    const h = pieceHandles(sel.kind, o, plankOf(sel.kind, o)).find(([, hx, hy]) => Math.abs(x - hx) < r && Math.abs(y - hy) < r)
     if (h) return { id: h[0], cursor: h[3] }
     if (sel.kind === 'movers' && inPieceBox('movers', moverEnd(o), x, y)) return { id: 'end', cursor: 'move' }
     return null
@@ -162,7 +179,10 @@ export function createEditor(canvas, view, hooks) {
     if (id === 'end') {   // a mover's far end (keeping its edges on the grid, like the start)
       o.x2 = clamp(r3(snap(orig.x2 + x - start.x - o.w / 2, free) + o.w / 2), 0, W)
       o.y2 = clamp(r3(snap(orig.y2 + y - start.y - o.h / 2, free) + o.h / 2), 0, H)
-    } else if (sel.kind === 'platforms' || sel.kind === 'movers') {
+    } else if (sel.kind === 'chains') {   // its hook, or where it holds its plank
+      if (id === 'hook') Object.assign(o, hookAt(x, y, free))
+      else if (def.planks[o.plank]) Object.assign(o, onPlank(def.planks[o.plank], x, y, free))
+    } else if (sel.kind === 'platforms' || sel.kind === 'movers' || sel.kind === 'planks') {
       let x0 = orig.x - orig.w / 2, x1 = orig.x + orig.w / 2, y0 = orig.y - orig.h / 2, y1 = orig.y + orig.h / 2
       const sx = snap(x, free), sy = snap(y, free)
       if (id.includes('l')) x0 = Math.min(sx, x1 - 0.25)
@@ -203,10 +223,18 @@ export function createEditor(canvas, view, hooks) {
         }
       }
       updatePanel()
-      if (sel) drag = { type: 'move', before, start: m, orig: { ...piece(sel) } }
+      if (sel && sel.kind === 'chains') drag = { type: 'handle', id: 'hook', before, orig: { ...piece(sel) }, start: m }   // (dragging a chain moves its hook)
+      else if (sel) drag = { type: 'move', before, start: m, orig: { ...piece(sel) } }
       return
     }
-    if (tool === 'platform' || tool === 'wall' || tool === 'mover') { drag = { type: 'rect', before, x0: snap(m.x, m.free), y0: snap(m.y, m.free), x1: snap(m.x, m.free), y1: snap(m.y, m.free) }; return }
+    if (tool === 'chain') {   // pressed on a plank: drag from there up to the hook
+      if (def.chains.length >= MAP_LIMITS.chains) { setStatus('That\'s as many chains as a map can have.', true); return }
+      const i = plankUnder(m.x, m.y)
+      if (i < 0) { setStatus('Press on a plank (where the chain should hold it), then drag up to its hook.', true); return }
+      drag = { type: 'chain', before, plank: i, ...onPlank(def.planks[i], m.x, m.y, m.free), x1: m.x, y1: m.y, free: m.free }
+      return
+    }
+    if (tool === 'platform' || tool === 'wall' || tool === 'mover' || tool === 'plank') { drag = { type: 'rect', before, x0: snap(m.x, m.free), y0: snap(m.y, m.free), x1: snap(m.x, m.free), y1: snap(m.y, m.free) }; return }
     if (tool === 'spikes') {
       if (def.spikes.length >= MAP_LIMITS.spikes) { setStatus('That\'s as many pitchfork rows as a map can have.', true); return }
       const g = groundAt(snap(m.x, m.free), m.y)
@@ -247,6 +275,7 @@ export function createEditor(canvas, view, hooks) {
         refresh()
       } else if (drag.type === 'rect') { drag.x1 = snap(m.x, m.free); drag.y1 = snap(m.y, m.free) }
       else if (drag.type === 'spikes') drag.x1 = snap(m.x, m.free)
+      else if (drag.type === 'chain') { drag.x1 = m.x; drag.y1 = m.y; drag.free = m.free }
     }
     // cursor shape
     let c = 'crosshair'
@@ -277,6 +306,17 @@ export function createEditor(canvas, view, hooks) {
       setTool('select')   // (so its end copy can be dragged right away)
       sel = { kind: 'movers', index: def.movers.length - 1 }
       setStatus('Now drag the see-through copy to where it should go.')
+    } else if (d.type === 'rect' && tool === 'plank') {
+      if (def.planks.length >= MAP_LIMITS.planks) { setStatus('That\'s as many planks as a map can have.', true); return }
+      const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1)
+      const p = x1 - x0 >= 0.5 && y1 - y0 >= 0.1 ? { x: r3((x0 + x1) / 2), y: r3((y0 + y1) / 2), w: r3(x1 - x0), h: r3(Math.min(4, y1 - y0)) }
+        : { x: d.x0, y: r3(d.y0 - 0.15), w: 3, h: 0.3 }   // just a click: a 3 m plank with its top at the click
+      sel = { kind: 'planks', index: def.planks.push(p) - 1 }
+      if (!def.chains.some(c => c.plank === sel.index)) setStatus('Now hang it up with the Chain tool (H), or it falls when the round starts.')
+    } else if (d.type === 'chain') {
+      const hook = hookAt(d.x1, d.y1, d.free), end = { x: def.planks[d.plank].x + d.ax, y: def.planks[d.plank].y + d.ay }
+      if (Math.hypot(hook.hx - end.x, hook.hy - end.y) < 0.3) { setStatus('Drag from the plank up to where the chain hangs from.', true); return }
+      sel = { kind: 'chains', index: def.chains.push({ plank: d.plank, ax: d.ax, ay: d.ay, ...hook }) - 1 }
     } else if (d.type === 'rect') {
       const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1)
       const wall = tool === 'wall'
@@ -323,6 +363,7 @@ export function createEditor(canvas, view, hooks) {
       change(() => {
         const o = piece(sel), orig = { ...o }
         if (sel.kind === 'cannons') { mountCannon(o, o.x + nudge[0] * step, o.y + nudge[1] * step, true); return }   // (along what it's on)
+        if (sel.kind === 'chains') { o.hx = r3(clamp(o.hx + nudge[0] * step, 0, W)); o.hy = r3(clamp(o.hy + nudge[1] * step, 0, H)); return }   // (its hook)
         o.x = r3(clamp(o.x + nudge[0] * step, 0, W))
         o.y = r3(clamp(o.y + nudge[1] * step, 0, H))
         if (sel.kind === 'movers') moveEnd(o, orig)
@@ -332,13 +373,35 @@ export function createEditor(canvas, view, hooks) {
   function deleteSelected() {
     if (!piece(sel)) return
     if (sel.kind === 'spawns') { setStatus('Spawns can\'t be deleted, just moved.', true); return }
-    change(() => { def[sel.kind].splice(sel.index, 1); sel = null })
+    change(() => {
+      if (sel.kind === 'planks') {   // its chains go with it (and the later planks' chains point one lower)
+        const i = sel.index
+        def.chains = def.chains.filter(c => c.plank !== i).map(c => (c.plank > i ? { ...c, plank: c.plank - 1 } : c))
+      }
+      def[sel.kind].splice(sel.index, 1)
+      sel = null
+    })
   }
   function duplicateSelected() {
     const o = piece(sel)
     if (!o || sel.kind === 'spawns') return
     if (def[sel.kind].length >= MAP_LIMITS[sel.kind]) { setStatus('That map has as many of those as it can.', true); return }
+    if (sel.kind === 'chains') {   // a copy alongside it, on the same plank
+      const p = def.planks[o.plank], copy = { ...o, hx: r3(Math.min(W, o.hx + 0.5)), ax: r3(clamp(o.ax + 0.5, -p.w / 2, p.w / 2)) }
+      change(() => { sel = { kind: 'chains', index: def.chains.push(copy) - 1 } })
+      return
+    }
     const copy = { ...o, x: r3(Math.min(W, o.x + 1)) }
+    if (sel.kind === 'planks') {   // with its chains (their hooks moved over too)
+      const chains = def.chains.filter(c => c.plank === sel.index)
+      if (def.chains.length + chains.length > MAP_LIMITS.chains) { setStatus('That map has as many chains as it can.', true); return }
+      change(() => {
+        const i = def.planks.push(copy) - 1
+        for (const c of chains) def.chains.push({ ...c, plank: i, hx: r3(Math.min(W, c.hx + 1)) })
+        sel = { kind: 'planks', index: i }
+      })
+      return
+    }
     if (sel.kind === 'movers') moveEnd(copy, o)
     if (sel.kind === 'cannons' && !mountCannon(copy, o.x + 1, o.y, true)) { setStatus('No room for a copy right next to it.', true); return }
     change(() => { sel = { kind: sel.kind, index: def[sel.kind].push(copy) - 1 } })
@@ -517,7 +580,14 @@ export function createEditor(canvas, view, hooks) {
     const outline = (kind, index, color, dash, pad = 0.08) => {
       const o = def[kind] && def[kind][index]
       if (!o) return
-      const b = pieceBox(kind, o)
+      if (kind === 'chains') {   // (along its line)
+        const [a, e] = chainLine(o, def.planks[o.plank])
+        ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = Math.max(ctx.lineWidth, 0.12 * s); ctx.lineCap = 'round'
+        ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.moveTo(X(a.x), Y(a.y)); ctx.lineTo(X(e.x), Y(e.y)); ctx.stroke(); ctx.globalAlpha = 1
+        ctx.setLineDash([]); ctx.lineCap = 'butt'; ctx.lineWidth = 2
+        return
+      }
+      const b = boxOf(kind, o)
       ctx.setLineDash(dash)
       ctx.strokeStyle = color
       ctx.strokeRect(X(b.x0 - pad), Y(b.y1 + pad), (b.x1 - b.x0 + 2 * pad) * s, (b.y1 - b.y0 + 2 * pad) * s)
@@ -537,7 +607,7 @@ export function createEditor(canvas, view, hooks) {
         ctx.strokeStyle = EDITOR.select
         ctx.beginPath(); ctx.moveTo(X(pivot.x), Y(pivot.y)); ctx.lineTo(X(hx), Y(hy)); ctx.stroke()
       }
-      for (const [, hx, hy] of pieceHandles(sel.kind, o)) {
+      for (const [, hx, hy] of pieceHandles(sel.kind, o, plankOf(sel.kind, o))) {
         ctx.fillStyle = EDITOR.handle
         ctx.strokeStyle = EDITOR.handleEdge
         ctx.lineWidth = 1.5
@@ -548,11 +618,16 @@ export function createEditor(canvas, view, hooks) {
     // the piece being drawn
     if (drag && drag.type === 'rect') {
       const x0 = Math.min(drag.x0, drag.x1), x1 = Math.max(drag.x0, drag.x1), y0 = Math.min(drag.y0, drag.y1), y1 = Math.max(drag.y0, drag.y1)
-      ctx.fillStyle = hexA(tool === 'wall' ? theme.wall : theme.platform, 0.55)
+      ctx.fillStyle = hexA(tool === 'wall' ? theme.wall : tool === 'plank' ? LEVEL.plank.wood : theme.platform, 0.55)
       ctx.fillRect(X(x0), Y(y1), (x1 - x0) * s, (y1 - y0) * s)
       ctx.strokeStyle = EDITOR.select
       ctx.lineWidth = 2
       ctx.strokeRect(X(x0), Y(y1), (x1 - x0) * s, (y1 - y0) * s)
+    } else if (drag && drag.type === 'chain') {   // the chain being hung: from the plank to where its hook would go
+      const p = def.planks[drag.plank], hook = hookAt(drag.x1, drag.y1, drag.free)
+      ctx.strokeStyle = EDITOR.select; ctx.lineWidth = 0.06 * s; ctx.setLineDash([0.12 * s, 0.1 * s])
+      ctx.beginPath(); ctx.moveTo(X(p.x + drag.ax), Y(p.y + drag.ay)); ctx.lineTo(X(hook.hx), Y(hook.hy)); ctx.stroke(); ctx.setLineDash([])
+      ctx.lineWidth = 0.05 * s; ctx.beginPath(); ctx.arc(X(hook.hx), Y(hook.hy), 0.1 * s, 0, Math.PI * 2); ctx.stroke()
     } else if (drag && drag.type === 'spikes') {
       const x0 = Math.min(drag.x0, drag.x1), x1 = Math.max(drag.x0, drag.x1)
       ctx.globalAlpha = 0.6
@@ -583,7 +658,7 @@ export function createEditor(canvas, view, hooks) {
     ctx.lineWidth = 3
     ctx.lineJoin = 'round'
     const outlined = (text, x, align) => { ctx.textAlign = align; ctx.strokeText(text, X(x), Y(0.35)); ctx.fillText(text, X(x), Y(0.35)) }
-    outlined('Snaps to a 0.25 m grid (hold Shift for fine placement) · 1–8, M, C tools · Ctrl+Z undo · Del delete · Esc deselect', 0.4, 'left')
+    outlined('Snaps to a 0.25 m grid (hold Shift for fine placement) · 1–8, M, C, P, H tools · Ctrl+Z undo · Del delete · Esc deselect', 0.4, 'left')
     if (cursor && cursor.x >= 0 && cursor.x <= W && cursor.y >= 0 && cursor.y <= H) outlined(`x ${cursor.x.toFixed(2)}  y ${cursor.y.toFixed(2)}`, W - 0.4, 'right')
   }
 
@@ -602,6 +677,8 @@ export function createEditor(canvas, view, hooks) {
     open(d) {
       def = JSON.parse(JSON.stringify(d))
       def.cannons = def.cannons || []   // (maps from before cannons)
+      def.planks = def.planks || []     // (...and planks)
+      def.chains = def.chains || []
       fillSpawns(def)   // (always all four, so they can't go missing)
       while (def.spawns.length < MAX_PLAYERS) def.spawns.push({ x: 5 + 7 * def.spawns.length, y: 4 })
       savedJson = json()
@@ -629,6 +706,7 @@ export function createEditor(canvas, view, hooks) {
         time: 0, map: EDITOR_MAP_ID, players: [], pumpkins: [], holes: [], strikes: [], traps: [], cannons: [], movers: def.movers.map(m => ({ x: m.x, y: m.y })),
         bales: def.bales.map((b, i) => ({ id: i, x: b.x, y: b.y + BALE.h / 2, angle: 0, health: 1, frozen: false, sticky: false, floating: false })),
         patches: def.patches.map(p => ({ state: 'ripe', growth: 1, rot: 0, typeName: p.only || 'classic', superRare: false })),
+        ...restingPlanks(def),
         timeScale: 1, transition: null, match: null,
       }
     },

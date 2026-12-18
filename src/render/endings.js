@@ -12,7 +12,7 @@
 //                                 are (1 → 0 over DRAIN s), or 0
 
 import { patchPumpkin } from '../game/patches.js'
-import { patchView } from '../game/snapshot.js'
+import { coatInWorld, patchView } from '../game/snapshot.js'
 import { emit } from './effects.js'
 import { clock } from './anims.js'
 import { FX } from './palette.js'
@@ -52,7 +52,7 @@ export function trackEndings(snap, effects) {
     players: new Map(snap.players.map(p => [p.slot, { glued: p.glued, frozen: p.frozen, burning: !!p.burning, goo: p.goo || 'pie', at: p.parts[0] }])),   // (dead ones too)
     bales: new Map(snap.bales.map(b => [b.id, { sticky: b.sticky, frozen: b.frozen, goo: b.goo || 'pie', x: b.x, y: b.y }])),
     patches: snap.patches.map((p, i) => ({ frozen: !!p.frozen, i })),
-    ice: new Map((snap.ice || []).map(z => [z.id, z])),
+    ice: new Map((snap.ice || []).map(z => [z.id, coatInWorld(snap, z)]).filter(([, z]) => z)),   // (on a plank: where it lies now)
   }
   if (last && last.map === snap.map && last.round === seen.round && !snap.transition) {   // (not across a new round, a change of map or a pan to the next one)
     for (const [slot, now_] of seen.players) {

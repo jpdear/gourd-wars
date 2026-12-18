@@ -4,9 +4,14 @@
 // Hay bale ({ x, y, angle, health 0..1, frozen, sticky, floating }, as in a snapshot): a golden straw
 // box, damaged, frozen or sticky as statusLooks.js draws it; floating: a balloon on top.
 // Colors: LEVEL (palette.js).
+// Hanging planks (see game/planks.js): a wooden board (the map's tint mixed in) with grain and nails, its
+// chains behind it (links alternating face on and edge on) and each chain's hook (a bracket on a platform or
+// wall, or a ring in the air). Anything coating a plank's top (ice, goo, fire) is drawn in the plank's own
+// frame (inPlankFrame).
 
 import { CANNON, cannonParts } from '../game/cannons.js'
 import { BALE, TINE, pitchforkTines } from '../game/level.js'
+import { hookMounted } from '../game/planks.js'
 import { PUMPKIN_TYPES } from '../game/pumpkinTypes.js'
 import { clock } from './anims.js'
 import { LEVEL, STATUS } from './palette.js'
@@ -29,6 +34,80 @@ function shaded(ctx, paint, box, shift, s, shade) {
   })
 }
 const around = (cx, cy, r) => [cx - r, cy - r, cx + r, cy + r]
+
+// One plank ({ id, x, y, angle }, as in a snapshot; size from def, its map entry).
+export function drawPlank(ctx, { x, y, angle }, def, X, Y, s, theme) {
+  const P = LEVEL.plank, w = def.w * s, h = def.h * s
+  const wood = mixHex(P.wood, theme.platform, P.tint), grain = mixHex(P.grain, theme.platform, P.tint)
+  const local = (c, fn) => { c.save(); c.translate(X(x), Y(y)); c.rotate(-angle); fn(); c.restore() }
+  shaded(ctx, (c, f) => local(c, () => {
+    f(wood)
+    c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, Math.min(h / 2, 0.04 * s)); c.fill()
+  }), around(X(x), Y(y), Math.hypot(w, h) / 2 + 4), 0.05, s, theme.shade)
+  local(ctx, () => {
+    ctx.fillStyle = grain   // grain: a few thin streaks along it, and the board's ends
+    const t = Math.max(1, 0.025 * s)
+    for (const [fy, fx0, fx1] of [[-0.18, 0.08, 0.55], [0.12, 0.35, 0.92], [0.3, 0.05, 0.3]]) {
+      if (h < 0.18 * s && fy !== 0.12) continue
+      ctx.fillRect(-w / 2 + fx0 * w, fy * h - t / 2, (fx1 - fx0) * w, t)
+    }
+    ctx.fillRect(-w / 2, -h / 2, Math.max(1, 0.04 * s), h)
+    ctx.fillRect(w / 2 - Math.max(1, 0.04 * s), -h / 2, Math.max(1, 0.04 * s), h)
+    ctx.fillStyle = P.nail   // a nail near each end
+    for (const nx of [-w / 2 + 0.16 * s, w / 2 - 0.16 * s]) { ctx.beginPath(); ctx.arc(nx, -h * 0.15, Math.max(1.2, 0.03 * s), 0, TAU); ctx.fill() }
+  })
+}
+
+// Chains (pieces, as in a snapshot: { pts: [x, y, ...] }): link by link, alternating a dark ring seen face on
+// and a lighter bar seen edge on, each a little longer than its stretch so they overlap.
+export function drawChains(ctx, pieces, X, Y, s) {
+  const C = LEVEL.chain
+  ctx.lineCap = 'round'
+  for (const { pts } of pieces) {
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = X(pts[i]), ay = Y(pts[i + 1]), bx = X(pts[i + 2]), by = Y(pts[i + 3])
+      const len = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax), mx = (ax + bx) / 2, my = (ay + by) / 2
+      if ((i / 2) % 2) {
+        ctx.strokeStyle = C.edge; ctx.lineWidth = 0.05 * s
+        ctx.beginPath(); ctx.moveTo(mx - Math.cos(a) * len * 0.62, my - Math.sin(a) * len * 0.62); ctx.lineTo(mx + Math.cos(a) * len * 0.62, my + Math.sin(a) * len * 0.62); ctx.stroke()
+      } else {
+        ctx.strokeStyle = C.face; ctx.lineWidth = 0.035 * s
+        ctx.beginPath(); ctx.ellipse(mx, my, len * 0.62, 0.065 * s, a, 0, TAU); ctx.stroke()
+      }
+    }
+  }
+  ctx.lineCap = 'butt'
+}
+
+// Each chain's hook (from the map: hooks never move): on a platform or wall, an iron plate with a ring under
+// it; in the air, just a ring on a pin.
+export function drawHooks(ctx, map, X, Y, s) {
+  const C = LEVEL.chain
+  for (const c of map.chains || []) {
+    const hx = X(c.hx), hy = Y(c.hy)
+    if (hookMounted(map.platforms, c.hx, c.hy)) {
+      ctx.fillStyle = C.plate
+      ctx.beginPath(); ctx.roundRect(hx - 0.13 * s, hy - 0.06 * s, 0.26 * s, 0.12 * s, 0.03 * s); ctx.fill()
+    } else {
+      ctx.fillStyle = C.hook
+      ctx.beginPath(); ctx.arc(hx, hy - 0.11 * s, 0.035 * s, 0, TAU); ctx.fill()
+    }
+    ctx.strokeStyle = C.hook; ctx.lineWidth = 0.045 * s
+    ctx.beginPath(); ctx.arc(hx, hy, 0.08 * s, 0, TAU); ctx.stroke()
+  }
+}
+
+// Draw something given in a plank's own frame (draw(XL, YL): its x and y from the plank's middle to the
+// screen), if that plank is still there (planks: the snapshot's).
+export function inPlankFrame(ctx, planks, id, X, Y, s, draw) {
+  const p = planks && planks.find(q => q.id === id)
+  if (!p) return
+  ctx.save()
+  ctx.translate(X(p.x), Y(p.y))
+  ctx.rotate(-p.angle)
+  draw(lx => lx * s, ly => -ly * s)
+  ctx.restore()
+}
 
 export function drawBale(ctx, { id, x, y, angle, health: hp, frozen, sticky, floating, goo, burn }, X, Y, s, shade) {
   if (floating) {   // the balloon carrying it, drawn upright above it

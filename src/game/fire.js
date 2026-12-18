@@ -17,7 +17,7 @@
 
 import { Vec2 } from 'planck'
 import { CONFIG } from '../config.js'
-import { breakBale, coatFloor, inFire, touchingBale } from './level.js'
+import { breakBale, coatFloor, coatPoint, inFire, touchingBale } from './level.js'
 import { patchPumpkin, splatPatch } from './patches.js'
 import { r3 } from '../util/math.js'
 
@@ -28,7 +28,10 @@ export function igniteBale(bale) {
 }
 
 // In a fire patch's flames: within one, up to PATCH_HEIGHT above it (pad: how far around p counts).
-export const inPatch = (game, p, pad = 0) => game.fire.some(z => p.x >= z.x0 - pad && p.x <= z.x1 + pad && p.y >= z.y - pad && p.y <= z.y + PATCH_HEIGHT + pad)
+export const inPatch = (game, at, pad = 0) => game.fire.some(z => {
+  const p = coatPoint(z, at.x, at.y)   // (on a plank: in its frame)
+  return p.x >= z.x0 - pad && p.x <= z.x1 + pad && p.y >= z.y - pad && p.y <= z.y + PATCH_HEIGHT + pad
+})
 // In any fire: a bonfire or a fire patch.
 export const inAnyFire = (game, p, pad = 0) => inFire(game, p, pad) || inPatch(game, p, pad)
 
@@ -42,7 +45,7 @@ export function firePatch(game, x, y, radius, seconds, reach = 2.5) {
   for (const f of game.fire.slice(before)) game.ice = game.ice.flatMap(z => cut(z, f))
 }
 // A zone with [f.x0, f.x1] taken out of it (if on the same floor): what's left of it, 0 to 2 zones.
-const cut = (z, f) => (Math.abs(z.y - f.y) > 0.05 || z.x1 <= f.x0 || z.x0 >= f.x1 ? [z]
+const cut = (z, f) => (z.plank !== f.plank || Math.abs(z.y - f.y) > 0.05 || z.x1 <= f.x0 || z.x0 >= f.x1 ? [z]
   : [z.x0 < f.x0 && { ...z, x1: f.x0 }, z.x1 > f.x1 && { ...z, id: z.id + 0.5, x0: f.x1 }].filter(Boolean))
 
 // The top of the first platform (or anything solid) below (x, y), within reach m, or null.
@@ -50,7 +53,7 @@ function floorBelow(game, x, y, reach) {
   let top = null
   game.world.rayCast(new Vec2(x, y + 0.3), new Vec2(x, y - reach), (fixture, point) => {
     const ud = fixture.getBody().getUserData()
-    if (ud && (ud.kind === 'player' || ud.kind === 'pumpkin')) return -1
+    if (ud && (ud.kind === 'player' || ud.kind === 'pumpkin' || ud.kind === 'chain')) return -1
     top = point.y
     return 0
   })
@@ -59,7 +62,7 @@ function floorBelow(game, x, y, reach) {
 
 // Frost: fire patches reaching within `radius` of (x, y) go out, and so do burning bales there.
 export function douse(game, x, y, radius) {
-  game.fire = game.fire.filter(z => Math.hypot(Math.max(z.x0, Math.min(z.x1, x)) - x, z.y - y) > radius)
+  game.fire = game.fire.filter(z => { const p = coatPoint(z, x, y); return Math.hypot(Math.max(z.x0, Math.min(z.x1, p.x)) - p.x, z.y - p.y) > radius })
   for (const b of game.bales) if (Math.hypot(b.body.getPosition().x - x, b.body.getPosition().y - y) <= radius) b.burnTimer = 0
 }
 

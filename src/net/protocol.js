@@ -55,6 +55,8 @@ const SNAPSHOT_LISTS = {
   strikes: fields('id', 'x', 'y', 't', 'r'),
   stickies: fields('id', 'x', 'y', 'angle', 'fuse', 'onPlayer', 'span'),   // (only while there are some)
   movers: fields('x', 'y'),
+  planks: fields('id', 'x', 'y', 'angle'),   // (only on maps with planks)
+  chains: fields('id', 'pts'),
   patches: {   // (its state and pumpkin type by number; a 1 on the end: frozen)
     pack: p => [PATCH_STATES.indexOf(p.state), p.growth, p.rot, PUMPKIN_TYPE_NAMES.indexOf(p.typeName), p.superRare ? 1 : 0, ...(p.frozen ? [1] : [])],
     unpack: ([state, growth, rot, type, superRare, frozen]) => ({ state: PATCH_STATES[state], growth, rot, typeName: PUMPKIN_TYPE_NAMES[type], superRare: !!superRare, ...(frozen && { frozen: true }) }),

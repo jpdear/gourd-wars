@@ -13,6 +13,7 @@ import { BODY, CONFIG } from '../config.js'
 import { emptyInput } from './input.js'
 import { baleAt, coatAt, damageBale, onIce } from './level.js'
 import { findPickup } from './pickups.js'
+import { PLAYER_BIT, chainAt, damageChain, findGrip } from './planks.js'
 import { applyHit, launch, spawnPumpkin } from './pumpkins.js'
 import { PUMPKIN_TYPES, throwSpeeds } from './pumpkinTypes.js'
 import { clamp, distToSegment, lerp, r3, wrapAngle } from '../util/math.js'
@@ -29,6 +30,9 @@ const GRIPS = {
   crouch: name => (isLeg(name) ? CONFIG.player.crouch.legFriction : BODY_FRICTION),
   ice: () => CONFIG.player.iceFriction,
 }
+
+// what a foot can be on (see feetDown): platforms (walls, planks and cannons too) and hay bales
+const FLOORS = new Set(['platform', 'bale'])
 
 // how thick a body part is (around its center line), for touching it with a fist or a foot
 const partRadius = part => part.name === 'head' ? BODY.headR : part.name === 'torso' ? BODY.torsoHalfW : BODY.limbHalfW
@@ -69,6 +73,8 @@ const freshLife = () => ({
   harvestProgress: 0,         // 0..1
   // moving
   grapple: null,              // Vine stuck in the level: { body, local, time, speed, from, best, stall } while reeling in
+  hang: null,                 // hanging on a cut chain's loose end (see grabChain): { chain, index, joint, rope, ropeOn }
+  hangCooldown: 0,            // just let go of a chain: can't grab one again until this runs out
   wall: null,                 // on a wall (in the air, holding toward it): { dir: -1 left / 1 right, body, x }
   wallGrace: 0,               // can still kick off the wall this long after letting go...
   wallJumpTimer: 0,           // just kicked off a wall: steering back toward it is weak until this runs out
@@ -103,7 +109,8 @@ export class Player {
     this.jumpLock = 0             // > 0: the hover spring is off (so it doesn't eat a jump or a hop)
     this.grounded = false
     this.groundDist = null
-    this.groundVel = null         // the moving platform's velocity while standing on one
+    this.groundVel = null         // the moving platform's (or plank's) velocity while standing on one
+    this.groundPlank = null       // standing on a hanging plank: { body, point } (our weight presses on it)
     this.walkPhase = 0
     this.charge = 0
     this.throwCooldown = 0
@@ -139,7 +146,7 @@ export class Player {
       this.parts.push({ name, body, halfLen, restX: pos.x - x, restY: pos.y - y })
       return body
     }
-    const fixtureDef = { density: B.density, friction: BODY_FRICTION, filterGroupIndex: this.group }
+    const fixtureDef = { density: B.density, friction: BODY_FRICTION, filterGroupIndex: this.group, filterCategoryBits: PLAYER_BIT }   // (chain links don't touch players: see planks.js)
     const makeLimb = (name, topY, len) => {
       const body = this.world.createBody({ type: 'dynamic', position: new Vec2(x, topY - len / 2), angularDamping: 1 })
       body.createFixture(new planck.Box(B.limbHalfW, len / 2), fixtureDef)
@@ -385,6 +392,7 @@ export class Player {
     this.gluedTimer = this.pendingGlue = this.trappedTimer = 0
     this.grapple = null
     this.wall = null
+    this.letGoChain()
   }
 
   // Shift the whole body by (dx, dy); every part keeps its angle and speed.
@@ -397,6 +405,7 @@ export class Player {
 
   // Gone for good (left the game): the body is taken out of the world.
   destroy() {
+    this.letGoChain()
     for (const p of this.parts) this.world.destroyBody(p.body)   // (takes the joints with it)
     this.dead = this.removed = true
     this.dropHeld()
@@ -454,11 +463,15 @@ export class Player {
     this.coyote = this.grounded ? C.coyoteTime : Math.max(0, this.coyote - dt)
     if (this.pendingGlue > 0 && this.grounded) { this.gluedTimer = this.pendingGlue; this.pendingGlue = 0 }
 
+    const dir = ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (this.dizzy ? -1 : 1)   // (dizzy: the wrong way)
+
+    // --- hanging on a chain: grab one we touch in the air, let go with jump (or crouch) ---
+    const letGoJump = this.updateHang(input, dt, game, dir, carry)
+
     // --- wall check: in the air, holding toward a wall (not right after kicking off one) ---
     const W = C.wall
-    const dir = ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (this.dizzy ? -1 : 1)   // (dizzy: the wrong way)
     this.wallJumpTimer = Math.max(0, this.wallJumpTimer - dt)
-    const canStick = dir && this.canWalk && !this.crouching && !this.grounded && !this.floating && !this.grapple && this.wallJumpTimer <= 0 &&
+    const canStick = dir && this.canWalk && !this.crouching && !this.grounded && !this.floating && !this.grapple && !this.hang && this.wallJumpTimer <= 0 &&
       carry.wallStick !== false
     this.wall = canStick ? this.senseWall(dir) : null
     if (this.wall) { this.wallGrace = W.grace; this.wallGraceDir = dir }
@@ -478,7 +491,10 @@ export class Player {
       const err = (this.slide ? C.slide.height : C.hoverHeight) - height
       const accel = clamp(CONFIG.gravity + C.hoverK * err - C.hoverD * (vel.y - (this.groundVel ? this.groundVel.y : 0)), 0, 5 * CONFIG.gravity)
       const uprightness = 0.3 + 0.7 * Math.max(0, Math.cos(angle - lean))
-      torso.applyForceToCenter(new Vec2(0, accel * this.mass * control * uprightness), true)
+      const lift = accel * this.mass * control * uprightness
+      torso.applyForceToCenter(new Vec2(0, lift), true)
+      // standing on a hanging plank: it takes our weight (so it tips and sways under us; not while carried across a pan)
+      if (this.groundPlank && this.grounded && !game.transition) this.groundPlank.body.applyForce(new Vec2(0, -lift * CONFIG.planks.weight), this.groundPlank.point, true)
     }
 
     // --- crouching: press the body down (crouch.airFall times gravity; with the hover spring off, that
@@ -500,7 +516,7 @@ export class Player {
       const along = (this.bodyVx() - (this.groundVel ? this.groundVel.x : 0)) * s
       const decel = Math.min((dir === -s ? C.slide.brake : C.slide.friction) * (this.onIce ? C.iceGrip : 1), Math.max(0, along) / dt)
       torso.applyForceToCenter(new Vec2(-s * decel * this.mass, 0), true)
-    } else if (this.canWalk) {
+    } else if (this.canWalk && !this.hang) {
       const maxAccel = this.grounded ? C.groundAccel * (this.onIce ? C.iceGrip : 1) : C.airAccel
       const crouchSpeed = this.crouching && this.grounded ? C.crouch.speed : 1
       let targetVx = dir * C.moveSpeed * (carry.speed ?? 1) * crouchSpeed + (this.grounded && this.groundVel ? this.groundVel.x : 0)
@@ -559,7 +575,7 @@ export class Player {
     this.updateGrapple(input, dt, game, canAct)
 
     // --- jump ---
-    if (input.jump && !this.prev.jump) this.jumpBufferTimer = C.jumpBuffer
+    if (input.jump && !this.prev.jump && !letGoJump) this.jumpBufferTimer = C.jumpBuffer   // (not the press that let go of a chain)
     if (canAct && !this.stuck && this.jumpBufferTimer > 0 && this.coyote > 0) {
       this.popUp(C.jumpSpeed * (carry.jump ?? 1), 0.2)
       this.coyote = 0
@@ -744,7 +760,7 @@ export class Player {
     const dx = this.aim.x - shoulder.x, dy = this.aim.y - shoulder.y
     const d = Math.hypot(dx, dy) || 1
     this.punchDir = { x: dx / d, y: dy / d }
-    this.punchArm = this.punchArm === 'L' ? 'R' : 'L'
+    this.punchArm = this.hang ? (this.facing > 0 ? 'R' : 'L') : this.punchArm === 'L' ? 'R' : 'L'   // (hanging on a chain: the free hand)
     this.punchTimer = P.time
     this.punchCooldown = P.cooldown
     this.punchLanded = false
@@ -779,6 +795,14 @@ export class Player {
       const m = bale.body.getMass() * 1.5
       bale.body.applyLinearImpulse(new Vec2(this.punchDir.x * m, this.punchDir.y * m), fist, true)
       game.events.push({ type: 'hit', x: r3(fist.x), y: r3(fist.y) })
+      return
+    }
+    const link = game.chains.length ? chainAt(game, fist, P.reach) : null
+    if (link) {   // a chain: worn down (and knocked swinging)
+      this.punchLanded = true
+      const body = link.chain.links[link.index], m = body.getMass() * 3
+      body.applyLinearImpulse(new Vec2(this.punchDir.x * m, this.punchDir.y * m), fist, true)
+      damageChain(game, link.chain, link.index, P.damage * CONFIG.planks.chainPunchMultiplier, fist)
     }
   }
 
@@ -830,31 +854,116 @@ export class Player {
     const lift = this.lowTimer > 0 ? BODY.torsoLen / 2 : 0
     const origin = this.torso.getWorldPoint(new Vec2(0, -BODY.torsoLen / 2 + lift))   // (the pelvis, normally)
     const len = C.hoverHeight + C.hoverReach + lift
-    let best = null, bestBody = null
+    let best = null, bestBody = null, bestPoint = null
     this.debugRays = []
     // (two rays, kept inside the body's width: wider and you'd hop up onto any hay bale you walk into)
     for (const ox of [-0.05, 0.05]) {
       const from = new Vec2(origin.x + ox, origin.y)
       const to = new Vec2(origin.x + ox, origin.y - len)
-      let hit = null, hitBody = null
+      let hit = null, hitBody = null, hitPoint = null
       this.world.rayCast(from, to, (fixture, point, normal, fraction) => {
         const ud = fixture.getBody().getUserData()
         // ignore all players (another player's body under you isn't ground; the hover spring
-        // would launch you), pumpkins, and hazards (you'd hover over pitchforks instead of landing on them)
-        if (ud && ['player', 'pumpkin', 'hazard'].includes(ud.kind)) return -1
+        // would launch you), pumpkins, hazards (you'd hover over pitchforks instead of landing on them)
+        // and chains (you go right through them)
+        if (ud && ['player', 'pumpkin', 'hazard', 'chain'].includes(ud.kind)) return -1
         hit = fraction
         hitBody = fixture.getBody()
+        hitPoint = new Vec2(point.x, point.y)
         return fraction
       })
-      if (hit !== null && (best === null || hit * len - lift < best)) { best = hit * len - lift; bestBody = hitBody }
+      if (hit !== null && (best === null || hit * len - lift < best)) { best = hit * len - lift; bestBody = hitBody; bestPoint = hitPoint }
       this.debugRays.push({ from, to, hit: hit !== null })
     }
     this.groundDist = best
     this.grounded = best !== null && best < C.hoverHeight + 0.15
     // standing on a moving platform: we move with it (we hover, so friction can't carry us)
+    // (on a hanging plank: the speed of the spot we're on, and our weight presses on it there)
     const ud = bestBody && bestBody.getUserData()
-    this.groundVel = ud && ud.mover ? bestBody.getLinearVelocity() : null
+    this.groundPlank = ud && ud.plank ? { body: bestBody, point: bestPoint } : null
+    this.groundVel = ud && ud.mover ? bestBody.getLinearVelocity() : this.groundPlank ? bestBody.getLinearVelocityFromWorldPoint(bestPoint) : null
   }
+
+  // --- hanging on a chain (see planks.js) ---
+  // In the air, touching the loose end of a cut chain (a hand reaching up, the head or the torso near it) grabs
+  // it: the hand holds on (a hinge between it and the end link), so we swing with it and our weight hangs on it.
+  // Left / right pumps the swing. We hang on through anything (swinging into things, hits, being frozen, our feet
+  // on the floor) until we jump (keeping our swing, plus a small hop up) or the chain's cut between our hand and
+  // what it hangs from (see cutChain). (Also when knocked out, or carried across a pan.)
+  // Returns true if this step's jump press let go (so it's not also a jump).
+  updateHang(input, dt, game, dir, carry) {
+    const H = CONFIG.planks.hang
+    this.hangCooldown = Math.max(0, this.hangCooldown - dt)
+    const press = input.jump && !this.prev.jump
+    if (this.hang) {
+      if (press || this.ko || game.transition) {
+        this.letGoChain(true)
+        if (press) {
+          const v = this.torso.getLinearVelocity()
+          this.setVelocity(v.x, Math.max(v.y, 0) + H.hop)
+          this.jumpLock = 0.2
+          return true
+        }
+        return false
+      }
+    } else if (game.chains.some(c => c.broken) && this.hangCooldown <= 0 && !this.grounded && this.canWalk && !this.crouching && !this.floating && !this.grapple &&
+      !game.transition && carry.wallStick !== false && !this.feetDown()) {
+      const points = [this.gripPoint(), this.head.getPosition(), this.torso.getPosition()]
+      const grip = findGrip(game, points, H.reach)
+      if (grip) this.grabChain(grip)
+    }
+    if (this.hang) {
+      if (dir && this.canWalk) this.torso.applyForceToCenter(new Vec2(dir * H.pump * this.mass, 0), true)
+      this.jumpLock = Math.max(this.jumpLock, 0.1)   // (hover spring off while hanging)
+      this.wall = null
+      this.wallGrace = 0
+    }
+    return false
+  }
+
+  // Is either foot (shin) resting on a floor: the top of a platform, plank, cannon or hay bale (touching it from
+  // above; a wall's side or a ceiling doesn't count)? (Standing on one, you can't grab a chain.)
+  feetDown() {
+    return [this.shinL, this.shinR].some(shin => {
+      for (let e = shin.getContactList(); e; e = e.next) {
+        const c = e.contact, ud = e.other.getUserData()
+        if (!c.isTouching() || !c.isEnabled() || !ud || !FLOORS.has(ud.kind)) continue
+        const n = c.getWorldManifold(null).normal, up = c.getFixtureA().getBody() === shin ? -n.y : n.y   // (the normal points from A to B: from the floor up, if that's A)
+        if (up > 0.6) return true
+      }
+      return false
+    })
+  }
+
+  // Where the hand holding a chain is (world): up above the shoulders.
+  gripPoint() {
+    return this.torso.getWorldPoint(new Vec2(0, this.shoulderLocalY + CONFIG.planks.hang.grip))
+  }
+
+  // Hang on: a hinge from the grip point to the chain's loose end, and a rope from whatever that piece hangs
+  // from (the hook, or the plank), so our weight doesn't stretch the links between.
+  grabChain(grip) {
+    const torsoAnchor = new Vec2(0, this.shoulderLocalY + CONFIG.planks.hang.grip), r = grip.rope
+    const joint = this.world.createJoint(new planck.RevoluteJoint({ localAnchorA: new Vec2(grip.local.x, grip.local.y), localAnchorB: torsoAnchor }, grip.body, this.torso))
+    const rope = this.world.createJoint(new planck.RopeJoint({ localAnchorA: r.local, localAnchorB: torsoAnchor, maxLength: r.length + 0.05 }, r.body, this.torso))
+    this.hang = { chain: grip.chain, index: grip.index, joint, rope, ropeOn: r.body }
+  }
+
+  // What our rope hung from is gone (the plank fell off the map): just the links hold us now.
+  dropHangRope() {
+    if (this.hang?.rope) this.world.destroyJoint(this.hang.rope)
+    if (this.hang) this.hang.rope = null
+  }
+
+  // Let go (cooldown: and can't grab a chain again for a moment).
+  letGoChain(cooldown = false) {
+    if (!this.hang) return
+    this.dropHangRope()
+    this.world.destroyJoint(this.hang.joint)
+    this.hang = null
+    if (cooldown) this.hangCooldown = CONFIG.planks.hang.regrab
+  }
+
 
   // A wall at our side (dir: -1 left, 1 right) within wall.reach of the torso: the side of a platform,
   // wall or moving platform, facing us. Two rays, chest and hips. Returns { dir, body, x } or null.
@@ -957,6 +1066,11 @@ export class Player {
         this.drive(J['elbow' + side], jab ? 0 : bend[side], t)
       }
     }
+    if (this.hang) {   // hanging on a chain: the back hand reaches straight up to it (the front one stays free)
+      const g = this.gripPoint(), up = Math.atan2(g.x - shoulder.x, -(g.y - shoulder.y)) - this.torso.getAngle()
+      this.drive(backShoulder, up, armT * 2)
+      this.drive(backElbow, 0, armT * 2)
+    }
     this.drive(J.neck, 0, neckT)
   }
 
@@ -1041,6 +1155,7 @@ export class Player {
       this.respawnTimer = CONFIG.respawnTime
       this.dropHeld()
       this.grapple = null
+      this.letGoChain()
       if (game.match) this.health = 0
     }
     if (this.reviveTimer > 0) {
@@ -1055,6 +1170,7 @@ export class Player {
 
   respawn() {
     this.dropHeld()
+    this.letGoChain()
     const { x, y } = this.spawn
     for (const p of this.parts) {
       p.body.setTransform(new Vec2(x + p.restX, y + p.restY), 0)

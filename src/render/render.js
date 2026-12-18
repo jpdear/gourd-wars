@@ -15,7 +15,8 @@ import { snapPlayer } from '../game/snapshot.js'
 import { MAP_SHIFT, ease, transitionCamera } from '../game/transition.js'
 import { MAPS, mapDef } from '../maps/builtin.js'
 import { drawBanner, drawCrosshair, drawDebug, drawHud, drawMessage, drawPopups, hudSurface } from './hud.js'
-import { drawBale, drawBonfire, drawCannon, drawGoo, drawIce } from './level.js'
+import { drawBale, drawBonfire, drawCannon, drawChains, drawGoo, drawHooks, drawIce, drawPlank, inPlankFrame } from './level.js'
+import { restingPlanks } from '../game/planks.js'
 import { drawContactShadows, drawGrappleVine, drawPlayer, drawSight } from './players.js'
 import { drawAirstrikeTarget, drawBlackHole, drawFlyingPumpkin, drawLockOn, drawPatches, drawSticky, drawTrap } from './pumpkins.js'
 import { drawEffects } from './effects.js'
@@ -60,6 +61,7 @@ export function render(ctx, view, snap, effects, ui) {
     const old = mapDef(tr.from), XO = x => X(x - MAP_SHIFT)
     drawMapBase(ctx, old, XO, Y, s, null)
     for (const c of old.cannons || []) drawCannon(ctx, c, null, XO, Y, s, old.theme.shade)
+    if (old.planks?.length) drawHangingPlanks(ctx, old, restingPlanks(old), XO, Y, s)   // (as they started: they're off screen soon)
     for (const f of old.fires) drawBonfire(ctx, f, XO, Y, s, true)
   }
   drawMapBase(ctx, map, X, Y, s, snap && snap.movers)
@@ -68,8 +70,9 @@ export function render(ctx, view, snap, effects, ui) {
 
   if (snap) {
     const shade = map.theme.shade   // (the map's tint for two-tone shading)
-    if (snap.ice) drawIce(ctx, snap.ice, X, Y, s)   // (an Ice Bomb's icy floor)
-    if (snap.goo) drawGoo(ctx, snap.goo, X, Y, s)   // (a Sticky Bomb's sticky floor)
+    if (snap.planks) drawHangingPlanks(ctx, map, snap, X, Y, s)
+    if (snap.ice) drawCoats(ctx, snap, snap.ice, drawIce, X, Y, s)   // (an Ice Bomb's icy floor)
+    if (snap.goo) drawCoats(ctx, snap, snap.goo, drawGoo, X, Y, s)   // (a Sticky Bomb's sticky floor)
     for (const bale of snap.bales) drawBale(ctx, bale, X, Y, s, shade)
     drawPatches(ctx, snap, X, Y, s, shade)
     drawPickupHints(ctx, snap, ui.localIndex, ui.harvestKey, ui.surface, X, Y, s)
@@ -88,7 +91,7 @@ export function render(ctx, view, snap, effects, ui) {
     const me = !tr && ui.aim && snapPlayer(snap, ui.localIndex)
     if (me && snap.sights && !me.dead && !me.stunned && !me.frozen) drawSight(ctx, me, ui.aim, map, snap, X, Y, s)   // (if there's something to throw)
   }
-  if (snap && snap.fire) drawFirePatches(ctx, snap.fire, X, Y, s, Date.now() / 1000)   // (a Fire Gourd's fire patches: in front of players too)
+  if (snap && snap.fire) drawCoats(ctx, snap, snap.fire, (c, zs, x, y, sc) => drawFirePatches(c, zs, x, y, sc, Date.now() / 1000), X, Y, s)   // (a Fire Gourd's fire patches: in front of players too)
   for (const f of map.fires) drawBonfire(ctx, f, X, Y, s, true)   // flames in front of players
 
   drawEffects(ctx, effects, map.theme, X, Y, s)   // (blast clouds, particles, rings)
@@ -112,4 +115,18 @@ export function render(ctx, view, snap, effects, ui) {
   drawMessage(ctx, ui.message, ui.surface, XS, Y, s)
   if (ui.crosshair && ui.aim) drawCrosshair(ctx, XS(ui.aim.x), Y(ui.aim.y))
   ctx.restore()
+}
+
+// Hanging planks (planks and chains: a snapshot's, or a map's at rest): chains behind, then the planks, then the hooks.
+function drawHangingPlanks(ctx, map, { planks, chains }, X, Y, s) {
+  if (chains) drawChains(ctx, chains, X, Y, s)
+  for (const p of planks) if (map.planks[p.id]) drawPlank(ctx, p, map.planks[p.id], X, Y, s, map.theme)
+  drawHooks(ctx, map, X, Y, s)
+}
+
+// Coated stretches of floor (ice, goo, fire): on the level as they are; on a plank, in its frame (see coatFloor).
+function drawCoats(ctx, snap, zones, draw, X, Y, s) {
+  const level = zones.filter(z => z.on === undefined)
+  if (level.length) draw(ctx, level, X, Y, s)
+  for (const z of zones) if (z.on !== undefined) inPlankFrame(ctx, snap.planks, z.on, X, Y, s, (XL, YL) => draw(ctx, [z], XL, YL, s))
 }

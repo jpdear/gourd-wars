@@ -113,6 +113,7 @@ export const FX = freeze({
   dust: ['#c9bfb2', '#9a8f80'],
   yank: ['#5fae3c', '#3c7a22'],
   hit: { spark: '#f08a1c', dark: '#3b3631' },
+  chain: { sparks: ['#ffe08a', '#f08a1c', '#ffffff'], links: ['#3c3f44', '#6a7078'] },   // (a chain hit or snapping: sparks; bits of link)
 })
 
 // Bales and players frozen or glued (statusLooks.js): frozen ones turn icy blue with frost spots, glue
@@ -134,6 +135,8 @@ export const LEVEL = freeze({
     balloonString: '#6b6358',
   },
   pitchfork: { bar: '#6b4a2b', tine: '#a3a9ae' },
+  plank: { wood: '#c38b52', grain: '#9a6634', nail: '#3c3f44', tint: 0.18 },   // (a hanging plank: tint = how much of the map's platform color it takes on)
+  chain: { face: '#3c3f44', edge: '#6a7078', hook: '#2f3338', plate: '#4a4f55' },   // (links seen face on: a dark ring; edge on: a lighter bar)
   ice: { top: '#dff3fa', edge: '#a9dcee', glint: '#ffffff' },   // (an Ice Bomb's icy floor: the sheet, its darker lower edge and icicles, glints)
   bonfire: { log: '#5b3a1e', glow: ['rgba(255, 160, 60, 0.10)', 'rgba(255, 160, 60, 0.12)', 'rgba(255, 160, 60, 0.14)'], flames: ['#e2481b', '#ff9a2e', '#ffe08a'] },   // (glow: outermost disc first; flames: outer, middle, core)
   cannon: {

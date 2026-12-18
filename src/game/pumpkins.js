@@ -10,6 +10,7 @@ import { Vec2 } from 'planck'
 import { CONFIG } from '../config.js'
 import { damageBale, shoveBale } from './level.js'
 import { inAnyFire } from './fire.js'
+import { cutChain, damageChain } from './planks.js'
 import { patchPumpkin, splatPatch } from './patches.js'
 import { pumpkinBroke } from './traps.js'
 import { PUMPKIN_TYPES } from './pumpkinTypes.js'
@@ -47,8 +48,8 @@ export function recordPumpkinContact(game, fixture, other) {
 }
 
 // What a piercing gourd (type.pierces) goes right through instead of breaking on, by kind: the thing
-// itself (so it hits each only once, however many of its parts it touches).
-const PIERCES = { player: ud => ud.player, bale: ud => ud.bale }
+// itself (so it hits each only once, however many of its parts it touches). (A chain: cut in one go.)
+const PIERCES = { player: ud => ud.player, bale: ud => ud.bale, chain: ud => ud.chain }
 export const piercesThrough = (pumpkin, ud) => !!(pumpkin.type.pierces && ud && PIERCES[ud.kind])
 
 // A fused gourd (type.fuse) only breaks when it goes off: people and shields bounce it back instead.
@@ -82,7 +83,8 @@ export function handlePumpkinContacts(game) {
       if (p.pierced.has(target)) continue
       p.pierced.add(target)
       const pos = p.body.getPosition(), d = unit(c.velocity)   // (chips fly off it as it cuts through)
-      game.events.push({ type: 'pierce', x: r3(pos.x), y: r3(pos.y), dx: r3(d.x), dy: r3(d.y), typeName: p.typeName })
+      if (ud.kind === 'chain') cutChain(game, ud.chain, ud.index, pos)
+      else game.events.push({ type: 'pierce', x: r3(pos.x), y: r3(pos.y), dx: r3(d.x), dy: r3(d.y), typeName: p.typeName })
     }
     p.impactVel = c.velocity   // (how it was going when it hit: a Teleport gourd lands you on the side it came from)
     const hitPlayer = ud && ud.kind === 'player'
@@ -100,7 +102,10 @@ export function handlePumpkinContacts(game) {
         damageBale(game, ud.bale, p.type.damage * power)
         shoveBale(ud.bale, unit(c.velocity), p.type.knockback * power)
         if (p.type.onHitBale) p.type.onHitBale(game, p, ud.bale, c.velocity)
-      } else if (p.type.onHitWorld) p.type.onHitWorld(game, p, c.other)
+      } else {
+        if (ud && ud.kind === 'chain' && !pierced) damageChain(game, ud.chain, ud.index, p.type.damage * hitPower(p, c.velocity), p.body.getPosition())
+        if (p.type.onHitWorld) p.type.onHitWorld(game, p, c.other)
+      }
     }
     if (!pierced && ((hitPlayer && !fused(p)) || p.hits >= p.type.breakAfterHits)) breakPumpkin(game, p)
   }

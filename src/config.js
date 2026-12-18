@@ -104,6 +104,26 @@ export const CONFIG = {
     spikeCooldown: 0.5,      // ...then no more pitchfork damage for this long, however many tines you touch
     spikeBounce: 12,         // m/s pop up off the tines
   },
+  planks: {                  // hanging planks and their chains (see game/planks.js)
+    density: 2.5,            // plank weight per m² (a 4 x 0.3 m plank: 3 kg; a player is 2.2)
+    friction: 0.8,
+    angularDamping: 0.4,     // how quickly a tipping plank settles
+    linearDamping: 0.3,      // (a little air drag: swings die down, and chains never build up a wobble of their own)
+    weight: 1,               // how much of a standing player's weight presses on a plank (0: none)
+    link: 0.25,              // a chain link's length (m)
+    linkWidth: 0.07,
+    linkDensity: 8,          // (a 4 m chain: about 2 kg)
+    chainHealth: 50,         // a ripe Classic does 25: two hits snap a chain
+    chainPunchMultiplier: 2, // punches do 2x (5 punches)
+    chainBlastMultiplier: 3, // blasts do 3x (a close Jack-o'-Boom snaps it)
+    hang: {                  // in the air, touch the loose end of a cut chain to grab it; jump (or crouch) to let go
+      reach: 0.5,            // how close a hand, the head or the torso has to come to a cut chain's loose end (only those can be grabbed)
+      grip: 0.5,             // the hand holding on: this far above the shoulders (m)
+      pump: 20,              // left / right pumps the swing (m/s² on the body; a chain holding a plank swings it too)
+      hop: 6,                // letting go with jump: this much extra speed up (m/s)
+      regrab: 0.35,          // s after letting go before you can grab a chain again
+    },
+  },
   fire: {                    // being on fire (a Fire Gourd, its fire patches, bonfires: see game/fire.js)
     burnTime: 5,             // s a player burns once alight (catching fire again starts it over)
     dps: 3,                  // damage per second while burning...

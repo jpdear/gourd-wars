@@ -145,6 +145,11 @@ const EFFECTS = {
     emit(fx, { x, y, n: 10, colors: B.char, speed: [2, 5], life: [0.6, 0.9], size: [0.06, 0.085], shape: 'stick', lift: 1.5, gravity: 0.8, spin: 10 })
   },
   dust: (fx, ev) => burst(fx, ev.x, ev.y, 2, FX.dust, [0.3, 1.2], [0.25, 0.45], [0.03, 0.06], 0.8),   // sliding down a wall
+  clank: (fx, ev) => burst(fx, ev.x, ev.y, 6, FX.chain.sparks, [1.5, 4], [0.12, 0.25], [0.025, 0.04]),   // something hitting a chain: a few sparks
+  chainsnap: (fx, ev) => {   // a chain snapping: sparks, and a few broken links tumbling down
+    burst(fx, ev.x, ev.y, 12, FX.chain.sparks, [2, 6], [0.15, 0.3], [0.03, 0.05])
+    emit(fx, { x: ev.x, y: ev.y, n: 4, colors: FX.chain.links, speed: [1.5, 4], life: [0.5, 0.8], size: [0.07, 0.1], shape: 'stick', lift: 2, gravity: 1, spin: 12 })
+  },
   yank: (fx, ev) => burst(fx, ev.x, ev.y, 10, FX.yank, [2, 5], [0.25, 0.45], [0.03, 0.06]),
   damage: (fx, ev) => {
     fx.popups.push({ damage: true, x: ev.x + (Math.random() - 0.5) * 0.3, y: ev.y, text: `-${ev.amount}`, size: 0.34 + Math.min(ev.amount, 30) * 0.008, look: 'damage', age: 0, life: 0.8 })

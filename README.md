@@ -59,6 +59,7 @@ src/
     pickups.js          what the harvest key can pick up (pumpkins from their patches)
     level.js            hay bales, pitchforks, bonfires, moving platforms
     cannons.js          gourd cannons (a map piece firing gourds)
+    planks.js           hanging planks and the chains holding them up (players grab chains: see player.js)
     patches.js, match.js, transition.js (the map pan), input.js, snapshot.js
   maps/               built-in maps and themes; custom maps (clean-up, checks, map codes)
   render/             draws a frame from a snapshot (the same on the host and guests);

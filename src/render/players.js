@@ -84,12 +84,16 @@ function sightObstacles(map, snap, pierces) {
   map.movers.forEach((m, i) => { const { x, y } = (snap.movers && snap.movers[i]) || m; boxes.push(box(x, y, m.w, m.h)) })
   if (!pierces) for (const { x, y } of snap.bales) boxes.push(box(x, y, BALE.w, BALE.h))
   for (const sp of map.spikes) boxes.push({ x0: sp.x - sp.w / 2, x1: sp.x + sp.w / 2, y0: sp.y, y1: sp.y + TINE.tip })
+  for (const { id, x, y, angle } of snap.planks || []) {   // hanging planks: the box round each as it lies now (chains are too thin to count)
+    const d = map.planks[id], c = Math.abs(Math.cos(angle)), sn = Math.abs(Math.sin(angle))
+    if (d) boxes.push(box(x, y, d.w * c + d.h * sn, d.w * sn + d.h * c))
+  }
   return boxes
 }
 
 // Your sight (only you see it, when the host has sights on): dots in the colour of what you're
 // throwing, each on a paper disc so they show up on any map, along where it would fly if thrown now (so it grows while you charge), fading a little toward
-// the far end, up to the first thing it would hit, where it would fizzle (Vine), or off screen (a
+// the far end, up to the first thing it would hit (planks too), where it would fizzle (Vine), or off screen (a
 // Boomerang: once it's done curving, since it can come back on). A Gourd Cluster's: the whole way its
 // middle piece goes (the other two fan out a little either side of it after the split).
 export function drawSight(ctx, p, aim, map, snap, X, Y, s) {

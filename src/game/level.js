@@ -60,9 +60,11 @@ export function shoveBale(bale, dir, speed) {
 // Frost: no friction for a while, so it slides a long way.
 // FLOOR COATINGS: stretches of platform top coated for a while, by kind: an Ice Bomb's `ice` (slippery: see
 // Player.onIce) and a Sticky Bomb's `goo` (glues whoever stands in it, till it dries).
-// game.ice, game.goo: [{ id, x0, x1, y (the top), timer (s left) }].
-//   coatFloor(game, kind, x, y, radius, seconds)   the tops of the map's platforms (and walls) within radius of (x, y)
+// game.ice, game.goo: [{ id, x0, x1, y (the top), timer (s left), plank? }]. On a hanging plank (plank: it, see
+// planks.js) x0, x1 and y are in the plank's own frame (from its middle), so the coating rides along with it.
+//   coatFloor(game, kind, x, y, radius, seconds)   the tops of the map's platforms (and walls, and planks) within radius of (x, y)
 //   coatAt(game, kind, x, y)                       the stretch of that kind at (x, y) (feet on it), or null
+//   coatPoint(z, x, y)                             (x, y) in the stretch's own frame (the world's, or its plank's)
 const COAT_IDS = { ice: 'nextIceId', goo: 'nextGooId', fire: 'nextFireId' }   // (where each kind's next id comes from; fire: a Fire Gourd's patches, see fire.js)
 export function coatFloor(game, kind, x, y, radius, seconds) {
   for (const p of currentMap(game).platforms) {
@@ -72,13 +74,22 @@ export function coatFloor(game, kind, x, y, radius, seconds) {
     const x0 = Math.max(p.x - p.w / 2, x - half), x1 = Math.min(p.x + p.w / 2, x + half)
     if (x1 - x0 > 0.05) game[kind].push({ id: game[COAT_IDS[kind]]++, x0, x1, y: top, timer: seconds })
   }
+  for (const plank of game.planks) {   // (the same, along a plank's top, in its own frame)
+    if (plank.gone) continue
+    const p = plank.body.getLocalPoint(new Vec2(x, y)), top = plank.def.h / 2, dy = top - p.y
+    if (Math.abs(dy) > radius) continue
+    const half = Math.sqrt(radius * radius - dy * dy)
+    const x0 = Math.max(-plank.def.w / 2, p.x - half), x1 = Math.min(plank.def.w / 2, p.x + half)
+    if (x1 - x0 > 0.05) game[kind].push({ id: game[COAT_IDS[kind]]++, x0, x1, y: top, timer: seconds, plank })
+  }
 }
-export const coatAt = (game, kind, x, y) => game[kind].find(z => x >= z.x0 && x <= z.x1 && Math.abs(y - z.y) < 0.3) || null
+export const coatPoint = (z, x, y) => (z.plank ? z.plank.body.getLocalPoint(new Vec2(x, y)) : { x, y })
+export const coatAt = (game, kind, x, y) => game[kind].find(z => { const p = coatPoint(z, x, y); return p.x >= z.x0 && p.x <= z.x1 && Math.abs(p.y - z.y) < 0.3 }) || null
 export const onIce = (game, x, y) => !!coatAt(game, 'ice', x, y)
 export function updateCoats(game, dt) {
   for (const kind of Object.keys(COAT_IDS)) {
     for (const z of game[kind]) z.timer -= dt
-    game[kind] = game[kind].filter(z => z.timer > 0)
+    game[kind] = game[kind].filter(z => z.timer > 0 && !z.plank?.gone)   // (a plank that fell off the map takes its coating with it)
   }
 }
 

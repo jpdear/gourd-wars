@@ -9,6 +9,9 @@
 //   movers     moving platforms {x, y, w, h, x2, y2, speed, pause}: slide from (x, y) to (x2, y2)
 //              and back at about speed m/s, waiting pause seconds at each end (optional)
 //   cannons    gourd cannons {x, y, face, aim, speed, every, delay}: see game/cannons.js (optional)
+//   planks     hanging planks {x, y, w, h} (where they start, level): physics bodies (optional)
+//   chains     chains holding them up {plank (its index), ax, ay (where on it, from its middle), hx, hy
+//              (the hook)}: see game/planks.js (optional)
 //   theme      one of THEMES
 
 import { THEMES } from './themes.js'
@@ -133,9 +136,18 @@ export const MAPS = {
       { x: 3.5, y: 8.75, face: 'top', aim: 49, speed: 6, every: 4, delay: 2 },
       { x: 13.6, y: 9.2, face: 'bottom', aim: -169, speed: 16, every: 4, delay: 4 },
     ],
+    planks: [   // over the right ground: a plank on one chain (it tips under you) and a two-chain bridge up to the high ledge
+      { x: 21.5, y: 7.6, w: 3, h: 0.3 },
+      { x: 25.9, y: 8.1, w: 4, h: 0.3 },
+    ],
+    chains: [
+      { plank: 0, ax: 0, ay: 0.15, hx: 21.5, hy: 11.5 },
+      { plank: 1, ax: -1.7, ay: 0.15, hx: 24.2, hy: 12 },
+      { plank: 1, ax: 1.7, ay: 0.15, hx: 27.6, hy: 12 },
+    ],
   },
 }
-for (const map of Object.values(MAPS)) { map.movers = map.movers || []; map.cannons = map.cannons || [] }
+for (const map of Object.values(MAPS)) { map.movers = map.movers || []; map.cannons = map.cannons || []; map.planks = map.planks || []; map.chains = map.chains || [] }
 export const BUILTIN_MAP_IDS = Object.keys(MAPS)
 export const mapIds = () => Object.keys(MAPS).filter(id => !id.startsWith('__'))   // (built-ins + custom maps)
 export const mapDef = id => MAPS[id] || MAPS.patch   // (fallback if a map is missing, e.g. a deleted custom map)

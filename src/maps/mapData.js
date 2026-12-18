@@ -11,7 +11,7 @@ import { clamp, r3 } from '../util/math.js'
 import { STORAGE_KEYS, loadJSON, saveJSON } from '../util/storage.js'
 
 export const MAP_CODE_PREFIX = 'PFMAP1:'
-export const MAP_LIMITS = { platforms: 80, patches: 12, bales: 30, spikes: 20, fires: 10, movers: 12, cannons: 8 }
+export const MAP_LIMITS = { platforms: 80, patches: 12, bales: 30, spikes: 20, fires: 10, movers: 12, cannons: 8, planks: 16, chains: 32 }
 const newMapId = () => 'c_' + Math.random().toString(36).slice(2, 10)
 
 // Clean up a map from anywhere (storage, an imported code, a host): known fields only,
@@ -49,7 +49,14 @@ export function sanitizeMap(raw) {
         speed: num(o.speed, 4, 30, D.speed), every: num(o.every, 0.5, 20, D.every), delay: num(o.delay, 0, 20, D.delay),
       }
     }),
+    planks: list(raw.planks, MAP_LIMITS.planks).map(o => ({ ...pt(o), w: num(o.w, 0.5, W, 4), h: num(o.h, 0.1, 4, 0.3) })),
   }
+  // (a chain's plank must be there; where it's attached stays on the plank)
+  map.chains = list(raw.chains, MAP_LIMITS.chains).flatMap(o => {
+    const plank = map.planks[Math.floor(Number(o.plank))]
+    if (!plank || !Number.isInteger(Number(o.plank))) return []
+    return [{ plank: Number(o.plank), ax: num(o.ax, -plank.w / 2, plank.w / 2, 0), ay: num(o.ay, -plank.h / 2, plank.h / 2, plank.h / 2), hx: num(o.hx, 0, W, plank.x), hy: num(o.hy, 0, H, H) }]
+  })
   map.spawns = map.spawns.map(sp => roomToStand(map, sp))   // (one jammed against a wall got players stuck)
   if (map.spawns.length) fillSpawns(map)   // (maps from before 4 players had 2 spawns)
   return map
@@ -119,6 +126,7 @@ function mapReach(def) {
   const spikeFloor = p => def.spikes.filter(sp => Math.abs(mapTop(p) - sp.y) < 0.05)
     .reduce((sum, sp) => sum + Math.max(0, Math.min(p.x + p.w / 2, sp.x + sp.w / 2) - Math.max(p.x - p.w / 2, sp.x - sp.w / 2)), 0) > p.w - 1
   const nodes = def.platforms.filter(p => !p.wall && !spikeFloor(p))
+  for (const [plankIndex, p] of (def.planks || []).entries()) nodes.push({ ...p, plankIndex })   // (a hanging plank, where it starts)
   // a moving platform counts as a platform at both ends of its trip (and riding it links them)
   def.movers.forEach((m, index) => {
     const a = { x: m.x, y: m.y, w: m.w, h: m.h, mover: index, start: true }, b = { x: m.x2, y: m.y2, w: m.w, h: m.h, mover: index }
@@ -209,7 +217,8 @@ export function checkMap(def) {
   if (seen.size) {
     nodes.forEach(p => {
       if (seen.has(p)) return
-      if (p.mover === undefined) warnings.push({ msg: 'A platform is out of jumping reach.', kind: 'platforms', index: def.platforms.indexOf(p) })
+      if (p.plankIndex !== undefined) warnings.push({ msg: 'A plank is out of jumping reach.', kind: 'planks', index: p.plankIndex })
+      else if (p.mover === undefined) warnings.push({ msg: 'A platform is out of jumping reach.', kind: 'platforms', index: def.platforms.indexOf(p) })
       else if (p.start) warnings.push({ msg: 'A moving platform is out of jumping reach.', kind: 'movers', index: p.mover })   // (once per mover)
     })
   }

@@ -17,6 +17,7 @@ import { updateTransition } from './transition.js'
 import { clearTraps, updateTraps } from './traps.js'
 import { clearStickies, updateStickies } from './stickies.js'
 import { updateFire } from './fire.js'
+import { resetPlanks, updatePlanks } from './planks.js'
 import { MAPS, mapDef } from '../maps/builtin.js'
 
 export function createGame() {
@@ -32,8 +33,9 @@ export function createGame() {
   // traps: Chompers planted on the floor or biting someone (see traps.js)
   // ice, goo, fire: icy / sticky / burning stretches of floor an Ice Bomb / Sticky Bomb / Fire Gourd left (see coatFloor in level.js)
   // stickies: Sticky Bombs stuck to something, burning down (see stickies.js)
+  // planks, chains: hanging planks and the chains holding them up (see planks.js)
   const game = {
-    world, time: 0, players: [], pumpkins: [], patches: [], bales: [], holes: [], strikes: [], traps: [], ice: [], goo: [], fire: [], stickies: [], contacts: [], events: [],
+    world, time: 0, players: [], pumpkins: [], patches: [], bales: [], planks: [], chains: [], holes: [], strikes: [], traps: [], ice: [], goo: [], fire: [], stickies: [], contacts: [], events: [],
     nextPumpkinId: 1, nextBaleId: 1, nextHoleId: 1, nextStrikeId: 1, nextTrapId: 1, nextIceId: 1, nextGooId: 1, nextFireId: 1, nextStickyId: 1,
     match: null, spawnSettings: defaultSpawnSettings(), sights: false,
     map: null, mapChoice: 'patch', mapBodies: [], movers: [], cannons: [], moverTime: 0, hazardHits: [], roundTime: 0,
@@ -60,6 +62,9 @@ export function createGame() {
     const pk = a && a.kind === 'pumpkin' ? a.pumpkin : b && b.kind === 'pumpkin' ? b.pumpkin : null
     const other = pk && (a.kind === 'pumpkin' ? b : a)
     if (pk && other && (other.kind === 'player' || piercesThrough(pk, other))) contact.setEnabled(false)
+    // (the top links of a chain don't rub on the platform or wall their hook is on)
+    const link = a && a.kind === 'chain' ? [a, contact.getFixtureB()] : b && b.kind === 'chain' ? [b, contact.getFixtureA()] : null
+    if (link && link[0].index < 2 && link[1].getBody().isStatic()) contact.setEnabled(false)
   })
   resetRound(game)
   return game
@@ -144,6 +149,7 @@ export function resetRound(game) {
   clearTraps(game)
   clearStickies(game)
   resetBales(game)
+  resetPlanks(game, currentMap(game))
   game.roundTime = 0
   game.moverTime = 0
   for (const m of game.movers) { m.body.setTransform(new Vec2(m.def.x, m.def.y), 0); m.body.setLinearVelocity(new Vec2(0, 0)) }
@@ -172,6 +178,7 @@ export function stepGame(game, inputs) {
   updateHazards(game, dt)
   updateFire(game, dt)
   updateBales(game, dt)
+  updatePlanks(game)
   updateCoats(game, dt)
   updatePatches(game, dt)
   for (const p of game.players) p.checkDeath(dt, game)

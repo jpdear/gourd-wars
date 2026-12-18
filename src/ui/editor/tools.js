@@ -6,8 +6,10 @@
 import { PLAYER_COLORS, PLAYER_COLOR_NAMES } from '../../config.js'
 import { cannonParts } from '../../game/cannons.js'
 import { BALE, TINE } from '../../game/level.js'
+import { chainStart } from '../../game/planks.js'
 import { SPAWN_ROOM } from '../../maps/mapData.js'
 import { font } from '../../render/palette.js'
+import { distToSegment } from '../../util/math.js'
 
 export const EDITOR_MAP_ID = '__editor'   // (ids starting with __ stay out of the menus and rotation)
 export const EDITOR_TOOLS = [
@@ -24,9 +26,11 @@ export const EDITOR_TOOLS = [
   { id: 'fire', label: 'Bonfire', key: '8', hint: 'Click to place a bonfire on a platform (burns, and hops you out).' },
   { id: 'mover', label: 'Moving Platform', key: 'M', code: 'KeyM', hint: 'Drag to draw a moving platform where it starts. Then drag its see-through copy to where it goes: it slides back and forth between the two.' },
   { id: 'cannon', label: 'Gourd Cannon', key: 'C', code: 'KeyC', hint: 'Click right next to a floor, wall or ceiling to mount a gourd cannon on it (it can\'t float). Drag its handle to aim it: further out fires faster. The dotted line is where its gourds go.' },
+  { id: 'plank', label: 'Plank', key: 'P', code: 'KeyP', hint: 'Drag to draw a plank (or click for a small one). Planks fall unless chains hold them up: use the Chain tool. One chain and it swings and tips; two or more and it\'s a hanging bridge.' },
+  { id: 'chain', label: 'Chain', key: 'H', code: 'KeyH', hint: 'Press on a plank where the chain should hold it, then drag up to where it hangs from and let go. Its hook snaps onto a platform or wall if one\'s close, or floats. Chains can be shot down, and players can grab them.' },
 ]
-export const PIECE_NAMES = { movers: 'Moving platform', platforms: 'Platform', spawns: 'Spawn', patches: 'Patch', bales: 'Hay bale', spikes: 'Pitchforks', fires: 'Bonfire', cannons: 'Gourd cannon' }
-export const PIECE_KINDS = ['spawns', 'cannons', 'patches', 'bales', 'fires', 'spikes', 'movers', 'platforms']   // click order: top first
+export const PIECE_NAMES = { movers: 'Moving platform', platforms: 'Platform', spawns: 'Spawn', patches: 'Patch', bales: 'Hay bale', spikes: 'Pitchforks', fires: 'Bonfire', cannons: 'Gourd cannon', planks: 'Plank', chains: 'Chain' }
+export const PIECE_KINDS = ['spawns', 'cannons', 'chains', 'patches', 'bales', 'fires', 'spikes', 'planks', 'movers', 'platforms']   // click order: top first
 export const TOOL_KINDS = { patch: 'patches', bale: 'bales', fire: 'fires', cannon: 'cannons' }
 // number fields for the selected piece: [prop, label, min, max]
 export const PIECE_FIELDS = {
@@ -39,16 +43,28 @@ export const PIECE_FIELDS = {
   movers: [['x', 'Start X'], ['y', 'Start Y'], ['x2', 'End X', 0, 32], ['y2', 'End Y', 0, 18], ['w', 'Width', 0.5, 32], ['h', 'Height', 0.25, 4],
     ['speed', 'Speed (m/s)', 0.5, 12], ['pause', 'Wait at ends (s)', 0, 5]],
   cannons: [['aim', 'Aim (°, 0 = right, 90 = up)', -180, 180], ['speed', 'Speed (m/s)', 4, 30], ['every', 'Seconds between shots', 0.5, 20], ['delay', 'First shot after (s)', 0, 20]],
+  planks: [['x', 'X'], ['y', 'Y'], ['w', 'Width', 0.5, 32], ['h', 'Height', 0.1, 4]],
+  chains: [['hx', 'Hook X', 0, 32], ['hy', 'Hook Y', 0, 18], ['ax', 'On the plank: X (from its middle)', -16, 16], ['ay', 'On the plank: Y (from its middle)', -2, 2]],
 }
+const CHAIN_PICK = 0.25   // how close (m) to a chain's line a click picks it
 // a cannon's aim handle: out along its barrel, further for a faster shot
 export const cannonHandle = c => { const { pivot, dir } = cannonParts(c), d = 0.5 + c.speed * 0.08; return { x: pivot.x + dir.x * d, y: pivot.y + dir.y * d } }
 export const cannonSpeedAt = d => Math.max(4, Math.min(30, Math.round((d - 0.5) / 0.08 * 2) / 2))   // (the other way round)
 export const moverEnd = m => ({ ...m, x: m.x2, y: m.y2 })   // the platform at the far end of its trip
 
-// Outline of a piece (for clicking it and drawing its selection box).
-export function pieceBox(kind, o) {
+// A chain from its hook to where it holds its plank: [hook, end].
+export const chainLine = (c, plank) => [{ x: c.hx, y: c.hy }, plank ? chainStart(plank, c) : { x: c.hx, y: c.hy }]
+// Does a click at (x, y) pick this chain? (Close to its line: its box would be far too big for a slanted one.)
+export const onChain = (c, plank, x, y) => { const [a, b] = chainLine(c, plank); return distToSegment({ x, y }, a, b) < CHAIN_PICK }
+
+// Outline of a piece (for clicking it and drawing its selection box). plank: a chain's plank.
+export function pieceBox(kind, o, plank) {
   switch (kind) {
-    case 'platforms': case 'movers': return { x0: o.x - o.w / 2, x1: o.x + o.w / 2, y0: o.y - o.h / 2, y1: o.y + o.h / 2 }
+    case 'platforms': case 'movers': case 'planks': return { x0: o.x - o.w / 2, x1: o.x + o.w / 2, y0: o.y - o.h / 2, y1: o.y + o.h / 2 }
+    case 'chains': {   // (needs its plank: see chainLine)
+      const [a, b] = chainLine(o, plank), pad = 0.12
+      return { x0: Math.min(a.x, b.x) - pad, x1: Math.max(a.x, b.x) + pad, y0: Math.min(a.y, b.y) - pad, y1: Math.max(a.y, b.y) + pad }
+    }
     case 'spawns': return { x0: o.x - SPAWN_ROOM.halfW, x1: o.x + SPAWN_ROOM.halfW, y0: o.y, y1: o.y + SPAWN_ROOM.h }   // (the room it needs: see mapData.js)
     case 'patches': return { x0: o.x - 0.5, x1: o.x + 0.5, y0: o.y, y1: o.y + 0.75 }
     case 'bales': return { x0: o.x - BALE.w / 2, x1: o.x + BALE.w / 2, y0: o.y, y1: o.y + BALE.h }
@@ -61,10 +77,11 @@ export function pieceBox(kind, o) {
   }
 }
 
-// Resize handles of a piece: [id, x, y, cursor]
-export function pieceHandles(kind, o) {
+// Resize handles of a piece: [id, x, y, cursor] (plank: a chain's plank)
+export function pieceHandles(kind, o, plank) {
   if (kind === 'movers') return [...pieceHandles('platforms', o), ['end', o.x2, o.y2, 'move']]
-  if (kind === 'platforms') {
+  if (kind === 'chains') { const [a, b] = chainLine(o, plank); return [['hook', a.x, a.y, 'move'], ['end', b.x, b.y, 'move']] }
+  if (kind === 'platforms' || kind === 'planks') {
     const b = pieceBox(kind, o), mx = o.x, my = o.y
     return [['tl', b.x0, b.y1, 'nwse-resize'], ['t', mx, b.y1, 'ns-resize'], ['tr', b.x1, b.y1, 'nesw-resize'], ['r', b.x1, my, 'ew-resize'],
       ['br', b.x1, b.y0, 'nwse-resize'], ['b', mx, b.y0, 'ns-resize'], ['bl', b.x0, b.y0, 'nesw-resize'], ['l', b.x0, my, 'ew-resize']]

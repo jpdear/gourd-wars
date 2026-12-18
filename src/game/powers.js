@@ -10,6 +10,7 @@ import { blastTraps, freeVictim } from './traps.js'
 import { cannonDistance, freezeCannon } from './cannons.js'
 import { blastStickies } from './stickies.js'
 import { douse } from './fire.js'
+import { blastPlanks } from './planks.js'
 import { clamp, lerp, r3, wrapAngle } from '../util/math.js'
 
 // Jack-o'-Boom: damage falls off from the center; everything in range (thrower too) gets blown
@@ -48,6 +49,7 @@ export function explode(game, x, y, blast, power) {
     damageBale(game, bale, blast.damage * a.f * power * CONFIG.level.baleBlastMultiplier)
     pushAway([bale.body], a, blast.knockback * 0.8 * a.f * power)
   }
+  blastPlanks(game, x, y, blast.radius, blast.damage * power, blast.knockback * 0.8 * power)   // (chains in reach worn down or snapped; planks pushed)
 }
 
 // Ice Bomb: everything within chill.radius freezes, with no damage and no push: players (longer the
@@ -207,7 +209,7 @@ export function vineYankBale(game, pk, bale) {
 export function vineYankOwner(game, pk, body) {
   const ud = body.getUserData()
   const owner = pk.owner
-  if ((ud && ud.kind === 'pumpkin') || !owner || owner.out || owner.stunned) return
+  if ((ud && ud.kind === 'pumpkin') || !owner || owner.out || owner.stunned || owner.hang) return   // (hanging on a chain: you stay on it)
   const p = pk.body.getPosition()
   owner.startGrapple(body, p)
   game.events.push({ type: 'yank', x: r3(p.x), y: r3(p.y) })
@@ -260,6 +262,7 @@ export function updateBlackHoles(game, dt) {
     for (const patch of game.patches) {
       if (patch.state !== 'empty' && pullAt(patchPumpkin(patch)).a >= H.patchRip) splatPatch(game, patch)
     }
+    for (const plank of game.planks) if (!plank.gone) pull(plank.body)   // (pulled on, never swallowed)
   }
   game.holes = game.holes.filter(h => !h.gone)
 }

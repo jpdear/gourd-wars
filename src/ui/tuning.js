@@ -107,6 +107,21 @@ const TUNABLES = [
       ['CONFIG.level.spikeCooldown', 0, 2, 0.05, 'pitchfork cooldown'],
       ['CONFIG.level.spikeBounce', 0, 25, 0.5, 'pitchfork bounce'],
     ]],
+    ['Planks & chains', [   // (weights and link sizes: from the next round, when they're built)
+      ['CONFIG.planks.density', 0.5, 10, 0.25, 'plank weight (next round)'],
+      ['CONFIG.planks.weight', 0, 2, 0.05, 'player weight on it'],
+      ['CONFIG.planks.angularDamping', 0, 3, 0.05, 'tip damping (next round)'],
+      ['CONFIG.planks.linkDensity', 1, 30, 0.5, 'chain weight (next round)'],
+      ['CONFIG.planks.chainHealth', 5, 200, 5, 'chain health'],
+      ['CONFIG.planks.chainPunchMultiplier', 0, 10, 0.5, 'punch damage x'],
+      ['CONFIG.planks.chainBlastMultiplier', 0, 10, 0.5, 'blast damage x'],
+    ]],
+    ['Hanging on chains', [
+      ['CONFIG.planks.hang.reach', 0.1, 0.8, 0.05, 'grab reach'],
+      ['CONFIG.planks.hang.pump', 0, 60, 1, 'swing pump'],
+      ['CONFIG.planks.hang.hop', 0, 15, 0.5, 'let-go hop'],
+      ['CONFIG.planks.hang.regrab', 0, 1.5, 0.05, 'regrab delay'],
+    ]],
   ]],
   ['Patches', [
     ['Growing', [

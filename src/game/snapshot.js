@@ -6,6 +6,7 @@ import { CONFIG } from '../config.js'
 import { patchRot } from './patches.js'
 import { PUMPKIN_TYPES } from './pumpkinTypes.js'
 import { trapOpen } from './traps.js'
+import { plankSnapshot } from './planks.js'
 import { mapDef } from '../maps/builtin.js'
 import { lerp, r3, wrapAngle } from '../util/math.js'
 
@@ -85,9 +86,13 @@ export function makeSnapshot(game) {
     // frozen: an Ice Bomb froze its pumpkin (only on those)
     patches: game.patches.map(p => ({ state: p.state, growth: r3(p.growth), rot: r3(patchRot(p)), typeName: p.typeName, superRare: p.superRare, ...(p.frozenTimer > 0 && { frozen: true }) })),
     // icy stretches of floor (an Ice Bomb's: see iceOver in level.js): x0..x1 along the top at y; t: s left (only while there are some)
-    ...(game.ice.length && { ice: game.ice.map(z => ({ id: z.id, x0: r3(z.x0), x1: r3(z.x1), y: r3(z.y), t: r3(z.timer) })) }),
-    ...(game.fire.length && { fire: game.fire.map(z => ({ id: z.id, x0: r3(z.x0), x1: r3(z.x1), y: r3(z.y), t: r3(z.timer) })) }),   // fire patches (a Fire Gourd's), the same
-    ...(game.goo.length && { goo: game.goo.map(z => ({ id: z.id, x0: r3(z.x0), x1: r3(z.x1), y: r3(z.y), t: r3(z.timer) })) }),   // sticky stretches (a Sticky Bomb's), the same
+    // (on: on a hanging plank, its id; then x0, x1 and y are in the plank's own frame: see coatFloor)
+    ...(game.ice.length && { ice: game.ice.map(coat) }),
+    ...(game.fire.length && { fire: game.fire.map(coat) }),   // fire patches (a Fire Gourd's), the same
+    ...(game.goo.length && { goo: game.goo.map(coat) }),   // sticky stretches (a Sticky Bomb's), the same
+    // hanging planks { id (its index in the map), x, y, angle } and their chains, in pieces { id, pts: [x, y, ...] }
+    // (see plankSnapshot in planks.js; only on maps that have them)
+    ...(game.planks.length && plankSnapshot(game)),
     timeScale: game.timeScale,
     sights: game.sights,   // (the host's setting: show each player their own sight)
     transition: game.transition && { from: game.transition.from, t: r3(Math.min(1, game.transition.elapsed / game.transition.duration)) },
@@ -105,6 +110,18 @@ export function makeSnapshot(game) {
 }
 
 const at = pickup => [r3(pickup.at.x), r3(pickup.at.y), r3(pickup.at.r)]
+const coat = z => ({ id: z.id, x0: r3(z.x0), x1: r3(z.x1), y: r3(z.y), t: r3(z.timer), ...(z.plank && { on: z.plank.id }) })
+
+// A coated stretch of floor from a snapshot (ice, goo, fire) in the world: { x0, x1, y } (on a plank: its ends
+// as the plank lies now, roughly), or null (its plank's gone).
+export function coatInWorld(snap, z) {
+  if (z.on === undefined) return z
+  const p = (snap.planks || []).find(q => q.id === z.on)
+  if (!p) return null
+  const c = Math.cos(p.angle), s = Math.sin(p.angle), at = x => ({ x: p.x + x * c - z.y * s, y: p.y + x * s + z.y * c })
+  const a = at(z.x0), b = at(z.x1)
+  return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y: (a.y + b.y) / 2 }
+}
 
 export const snapPlayer = (snap, slot) => snap.players.find(p => p.slot === slot)
 
@@ -145,6 +162,8 @@ export function interpolateSnapshots(a, b, t) {
     ...(b.goo && { goo: b.goo }),
     ...(b.fire && { fire: b.fire }),
     ...(b.stickies && { stickies: byId(a.stickies || [], b.stickies, moved) }),
+    ...(b.planks && { planks: byId(a.planks || [], b.planks, moved) }),
+    ...(b.chains && { chains: byId(a.chains || [], b.chains, (r, q) => (r.pts.length === q.pts.length ? { ...q, pts: q.pts.map((v, i) => lerp(r.pts[i], v, t)) } : q)) }),
     match: b.match,
   }
 }
