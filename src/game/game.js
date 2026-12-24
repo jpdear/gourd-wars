@@ -18,9 +18,11 @@ import { clearTraps, updateTraps } from './traps.js'
 import { clearStickies, updateStickies } from './stickies.js'
 import { updateFire } from './fire.js'
 import { resetPlanks, updatePlanks } from './planks.js'
+import { dealSpawns, freeSpawn } from './spawns.js'
 import { MAPS, mapDef } from '../maps/builtin.js'
 
-export function createGame() {
+// opts.spawnsBySlot: tests only (slot n always starts at spawn n: see spawns.js)
+export function createGame(opts = {}) {
   const world = new planck.World({ gravity: new Vec2(0, -CONFIG.gravity) })
   // events: things that happened this step that the screen should show (e.g. splats)
   // match: null = practice rules (nobody dies, no rounds); see match.js
@@ -42,6 +44,7 @@ export function createGame() {
     timeScale: 1,       // < 1 = slow motion (after a round's last knockout)
     joining: [],        // slots waiting to jump in at the start of the next round
     transition: null,   // the pan to a new map: { from, elapsed, duration, starts }
+    spawnsBySlot: !!opts.spawnsBySlot,
   }
 
   addPlayer(game, 0)
@@ -73,12 +76,11 @@ export function createGame() {
 // ---------------------------------------------------------------------
 // PLAYERS COMING AND GOING — game.players holds whoever is here, sorted by slot.
 // ---------------------------------------------------------------------
-export const spawnFor = (map, slot) => map.spawns[slot] || map.spawns[slot % 2] || map.spawns[0]
 const playerInSlot = (game, slot) => game.players.find(p => p.index === slot)
 
 export function addPlayer(game, slot, opts = {}) {
   if (playerInSlot(game, slot)) return playerInSlot(game, slot)
-  const p = new Player(game.world, { index: slot, name: PLAYER_COLOR_NAMES[slot], color: PLAYER_COLORS[slot], spawn: spawnFor(currentMap(game), slot) })
+  const p = new Player(game.world, { index: slot, name: PLAYER_COLOR_NAMES[slot], color: PLAYER_COLORS[slot], spawn: freeSpawn(game, slot) })
   p.isDummy = !!opts.dummy
   game.players.push(p)
   game.players.sort((a, b) => a.index - b.index)
@@ -130,7 +132,8 @@ export function loadMap(game, id) {
   game.mapBodies.push(...cannons.map(def => buildCannon(game, def)))
   game.map = id
   game.patches = createPatches(map)
-  for (const p of game.players) p.spawn = spawnFor(map, p.index)
+  const spots = dealSpawns(game, map.spawns)   // (a random spot each: see spawns.js)
+  game.players.forEach((p, i) => { p.spawn = spots[i] })
 }
 
 export const currentMap = game => mapDef(game.map)

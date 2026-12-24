@@ -51,7 +51,7 @@ it('slides a spawn jammed against a wall along its floor until there\'s room to 
   const sp = def.spawns[0], wall = { x: sp.x + 0.3, y: sp.y + 2, w: 0.5, h: 4, wall: true }   // (right up against spawn 1)
   def.platforms.push(wall)
   expect(spawnBlocked(def, sp)).toBe(true)
-  expect(checkMap(def).errors.map(e => e.msg).join()).toMatch(/Spawn 1 has no room/)
+  expect(checkMap(def).errors.map(e => e.msg).join()).toMatch(/A spawn has no room/)
   const fixed = sanitizeMap(def)
   const moved = fixed.spawns[0]
   expect(moved.y).toBe(sp.y)
@@ -66,7 +66,7 @@ it('starts a player at a nudged spawn without any part of them inside the wall',
   def.platforms.push(wall)
   const fixed = sanitizeMap(def)
   registerMap(fixed)
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   game.mapChoice = fixed.id
   resetRound(game)
   stepGame(game, [emptyInput()])   // (so the physics knows where everything is now)

@@ -1,7 +1,7 @@
 // Every map (one screen: 32 x 18 m). A jump reaches ~4.3 m up and ~7 m across, so every
 // platform is within ~3.6 m up and ~4.5 m across of another one.
 //   platforms  solid ground: x, y = center, w, h = size (wall: true = drawn as a wall/ceiling)
-//   spawns     feet positions for players 1-4 (Blue, Red, Green, Yellow)
+//   spawns     feet positions players start at: 4 to 8, belonging to nobody (each map, everyone gets a random one)
 //   patches    pumpkin patches {x, y, only?} (on platform tops; only = always grows that type)
 //   bales      hay bales {x, y}: y = the surface they sit on
 //   spikes     pitchfork rows {x, y, w}: y = base, tines point up (instant kill)

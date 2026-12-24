@@ -52,6 +52,7 @@ src/
   config.js           CONFIG: the numbers that set how the game feels
   game/               the game itself: physics and rules. No DOM, so the tests can run it.
     game.js             create the world, step it, players coming and going, round resets
+    spawns.js           who starts where (random spots, never two on one)
     player.js           the active ragdoll stick figure
     pumpkinTypes.js     every pumpkin's numbers + spawn rates
     pumpkins.js         throwing, hits, knockback        powers.js   what the specials do

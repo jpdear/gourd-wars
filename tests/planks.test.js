@@ -31,7 +31,7 @@ MAPS.__planks = {
 
 const steps = (game, n, input = emptyInput()) => { for (let i = 0; i < n; i++) stepGame(game, [input]) }
 function setup() {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   setDummies(game, 0)
   game.mapChoice = '__planks'
   resetRound(game)
@@ -147,7 +147,7 @@ it('only a cut chain\'s loose end can be grabbed: hang on, swing, jump lets go w
 it('your feet on a floor don\'t make you let go: swinging into a ledge, you stay on', () => {
   MAPS.__ledge = { ...MAPS.__planks, platforms: [{ x: 12, y: 1, w: 24, h: 1 }, { x: 12.3, y: 2.25, w: 1.2, h: 0.7 }],
     planks: [{ x: 10, y: 3, w: 2, h: 0.3 }], chains: [{ plank: 0, ax: 0, ay: 0.15, hx: 10, hy: 7.5 }] }
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   setDummies(game, 0)
   game.mapChoice = '__ledge'
   resetRound(game)

@@ -9,7 +9,7 @@ import { PUMPKIN_TYPES, SPAWNABLE_TYPES, defaultSpawnSettings } from '../src/gam
 import { makeSnapshot, patchView } from '../src/game/snapshot.js'
 
 it('a Big Gourd shield cracking mid-throw leaves nothing to throw (no crash on release)', () => {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   const me = game.players[0]
   for (let i = 0; i < 30; i++) stepGame(game, [emptyInput()])   // (stand up)
   me.held = { typeName: 'biggourd', power: 1, ripeness: 1, blocks: 0 }
@@ -22,7 +22,7 @@ it('a Big Gourd shield cracking mid-throw leaves nothing to throw (no crash on r
 })
 
 it('a Black Hole pulls players in from across the map and swallows them, then collapses', () => {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   const [me, dummy] = game.players
   for (let i = 0; i < 30; i++) stepGame(game, [emptyInput()])   // (stand up)
   const c = dummy.torso.getPosition()
@@ -43,7 +43,7 @@ it('a Black Hole pulls players in from across the map and swallows them, then co
 })
 
 it('Super Rare pumpkins are flagged on their patch (and in snapshots) so they can glow gold', () => {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   game.spawnSettings = defaultSpawnSettings()
   expect(game.spawnSettings.blackhole.rate).toBe('superrare')   // (the default)
   for (const k of SPAWNABLE_TYPES) game.spawnSettings[k].on = k === 'blackhole' || k === 'frost'
@@ -62,7 +62,7 @@ it('Super Rare pumpkins are flagged on their patch (and in snapshots) so they ca
 })
 
 it('an Airstrike on a player marks the ground below them, and the airdrop crushes them right on time', () => {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   const [me, dummy] = game.players
   for (let i = 0; i < 30; i++) stepGame(game, [emptyInput()])   // (stand up)
   const c = dummy.torso.getPosition()
@@ -85,7 +85,7 @@ it('an Airstrike on a player marks the ground below them, and the airdrop crushe
 })
 
 it('a Homing gourd thrown straight up locks onto the dummy and curves into it', () => {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   const [me, dummy] = game.players
   for (let i = 0; i < 30; i++) stepGame(game, [emptyInput()])   // (stand up)
   const c = me.torso.getPosition()
@@ -102,7 +102,7 @@ it('a Homing gourd thrown straight up locks onto the dummy and curves into it', 
 
 it('a Boomerang hooks back past its thrower without touching them, swinging out underneath', () => {
   for (const aimY of [0.5, -0.5]) {   // (a little above level, a little below: underneath either way)
-    const game = createGame()
+    const game = createGame({ spawnsBySlot: true })
     const me = game.players[0]
     for (let i = 0; i < 30; i++) stepGame(game, [emptyInput()])   // (stand up)
     const c = me.torso.getPosition()
@@ -142,7 +142,7 @@ it('a Boomerang always bends toward the underside of its throw, whichever way it
 // level (so it swings under, off the end of the platform, not up into the ledge): it comes back through
 // them. setup(me) runs first (fill their hands, knock them down...). Returns what happened.
 function throwBoomerangAwayFromDummy(setup = () => {}) {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   const [me, dummy] = game.players
   for (let i = 0; i < 30; i++) stepGame(game, [emptyInput()])   // (stand up)
   setup(me)
@@ -180,7 +180,7 @@ it("a knocked-down or frozen thrower can't catch their Boomerang", () => {
 })
 
 it("a Homing gourd whose target is knocked out gives up instead of picking someone else", () => {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   setDummies(game, 2)
   const me = game.players[0]
   for (let i = 0; i < 30; i++) stepGame(game, [emptyInput()])   // (stand up)

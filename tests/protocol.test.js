@@ -15,7 +15,7 @@ it('sends input compactly and gets the same input back', () => {
 })
 
 it('sends snapshots compactly and gets the same snapshot back', () => {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   game.mapChoice = 'testing'   // (bales, a moving platform)
   resetRound(game)
   spawnPumpkin(game, 'homing', new Vec2(10, 10), new Vec2(5, 2), game.players[0])

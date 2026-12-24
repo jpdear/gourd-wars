@@ -23,8 +23,6 @@
 #editor button.danger { background: var(--hit); color: var(--white); box-shadow: 0 2px 0 var(--hit-edge); }
 #editor button.danger:hover:not(:disabled) { background: var(--hit-hover); }
 #editor button:disabled { opacity: 0.4; cursor: default; }
-#editor button.spawn { display: inline-flex; align-items: center; gap: 4px; padding: 5px 7px; }
-#editor button.spawn .dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px var(--dot-ring); }
 
 /* the side panel */
 #editor .panel {

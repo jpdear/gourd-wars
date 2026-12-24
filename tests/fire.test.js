@@ -14,7 +14,7 @@ import { packSnapshot, unpackSnapshot } from '../src/net/protocol.js'
 const F = CONFIG.fire, P = PUMPKIN_TYPES.fire.patch
 // Practice: you and a dummy, standing. The Patch: the main floor's top at 4.4, x 9 to 23 (a pumpkin patch at 16).
 function setup(map) {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   if (map) { game.mapChoice = map; resetRound(game) }
   steps(game, 30)   // (stand up)
   return { game, me: game.players[0], dummy: game.players[1] }

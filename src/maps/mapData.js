@@ -11,7 +11,9 @@ import { clamp, r3 } from '../util/math.js'
 import { STORAGE_KEYS, loadJSON, saveJSON } from '../util/storage.js'
 
 export const MAP_CODE_PREFIX = 'PFMAP1:'
-export const MAP_LIMITS = { platforms: 80, patches: 12, bales: 30, spikes: 20, fires: 10, movers: 12, cannons: 8, planks: 16, chains: 32 }
+// spawns: 4 to 8, belonging to nobody (each map, players get random ones: see game/spawns.js)
+export const MIN_SPAWNS = MAX_PLAYERS
+export const MAP_LIMITS = { spawns: 8, platforms: 80, patches: 12, bales: 30, spikes: 20, fires: 10, movers: 12, cannons: 8, planks: 16, chains: 32 }
 const newMapId = () => 'c_' + Math.random().toString(36).slice(2, 10)
 
 // Clean up a map from anywhere (storage, an imported code, a host): known fields only,
@@ -30,7 +32,7 @@ export function sanitizeMap(raw) {
     platforms: list(raw.platforms, MAP_LIMITS.platforms).map(o => ({
       ...pt(o), w: num(o.w, 0.25, W, 2), h: num(o.h, 0.25, H, 0.5), ...(o.wall ? { wall: true } : {}),
     })),
-    spawns: list(raw.spawns, MAX_PLAYERS).map(pt),
+    spawns: list(raw.spawns, MAP_LIMITS.spawns).map(pt),
     patches: list(raw.patches, MAP_LIMITS.patches).map(o => ({ ...pt(o), ...(SPAWNABLE_TYPES.includes(o.only) ? { only: o.only } : {}) })),
     bales: list(raw.bales, MAP_LIMITS.bales).map(pt),
     spikes: list(raw.spikes, MAP_LIMITS.spikes).map(o => ({ ...pt(o), w: num(o.w, 0.3, W, 2) })),
@@ -158,12 +160,12 @@ const goodSpawnSpot = (def, sp) => {
     !mapHazardAt(def, body, 1.5) && !mapHazardAt(def, sp, 1.5)
 }
 
-// Add the missing spawns (up to 4): the good spot on a reachable floor farthest from the
+// Add the missing spawns (up to the 4 a map needs): the good spot on a reachable floor farthest from the
 // spawns already there. Always picks the same spots for the same map.
 export function fillSpawns(def) {
   const { seen } = mapReach(def)
   const floors = def.platforms.filter(p => seen.has(p))
-  while (def.spawns.length < MAX_PLAYERS) {
+  while (def.spawns.length < MIN_SPAWNS) {
     let best = null, bestDist = 1.5
     for (const p of floors) {
       for (let x = p.x - p.w / 2 + 0.6; x <= p.x + p.w / 2 - 0.6; x += 0.5) {
@@ -184,18 +186,18 @@ export function checkMap(def) {
   const errors = [], warnings = []
   const hazardAt = (pt, pad) => mapHazardAt(def, pt, pad)
 
-  if (def.spawns.length < MAX_PLAYERS) {
-    const missing = Array.from({ length: MAX_PLAYERS - def.spawns.length }, (_, k) => def.spawns.length + k + 1)
-    errors.push({ msg: `Place spawn${missing.length > 1 ? 's' : ''} ${missing.join(', ')}.`, kind: 'spawns', index: def.spawns.length })
+  if (def.spawns.length < MIN_SPAWNS) {
+    const more = MIN_SPAWNS - def.spawns.length
+    errors.push({ msg: `A map needs at least ${MIN_SPAWNS} spawns: add ${more} more.`, kind: null, index: -1 })
   }
   def.spawns.forEach((sp, i) => {
     const body = { x: sp.x, y: sp.y + 1 }   // middle of a standing stick figure
-    if (!def.platforms.some(p => onTopOf(sp, p))) errors.push({ msg: `Spawn ${i + 1} isn't standing on a platform.`, kind: 'spawns', index: i })
-    else if (spawnBlocked(def, sp)) errors.push({ msg: `Spawn ${i + 1} has no room to stand: move it away from the wall or platform.`, kind: 'spawns', index: i })
-    if (hazardAt(body, 0.2) || hazardAt(sp, 0.2)) errors.push({ msg: `Spawn ${i + 1} is in a hazard.`, kind: 'spawns', index: i })
-    else if (hazardAt(body, 1.5)) warnings.push({ msg: `Spawn ${i + 1} is right next to a hazard.`, kind: 'spawns', index: i })
+    if (!def.platforms.some(p => onTopOf(sp, p))) errors.push({ msg: 'A spawn isn\'t standing on a platform.', kind: 'spawns', index: i })
+    else if (spawnBlocked(def, sp)) errors.push({ msg: 'A spawn has no room to stand: move it away from the wall or platform.', kind: 'spawns', index: i })
+    if (hazardAt(body, 0.2) || hazardAt(sp, 0.2)) errors.push({ msg: 'A spawn is in a hazard.', kind: 'spawns', index: i })
+    else if (hazardAt(body, 1.5)) warnings.push({ msg: 'A spawn is right next to a hazard.', kind: 'spawns', index: i })
     def.spawns.forEach((o, j) => {
-      if (j > i && Math.hypot(o.x - sp.x, o.y - sp.y) < 1.2) warnings.push({ msg: `Spawns ${i + 1} and ${j + 1} are on top of each other.`, kind: 'spawns', index: j })
+      if (j > i && Math.hypot(o.x - sp.x, o.y - sp.y) < 1.2) warnings.push({ msg: 'Two spawns are on top of each other.', kind: 'spawns', index: j })
     })
   })
   if (!def.patches.length) warnings.push({ msg: 'No pumpkin patches: only punches!', kind: null, index: -1 })

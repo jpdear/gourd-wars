@@ -7,7 +7,7 @@ import { MAPS } from '../src/maps/builtin.js'
 
 // A match on Pitchfork Pit, with the round under way.
 function pitMatch() {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   setDummies(game, 0)
   addPlayer(game, 1)
   const settings = defaultMatchSettings()

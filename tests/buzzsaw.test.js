@@ -8,7 +8,7 @@ import { PUMPKIN_TYPES } from '../src/game/pumpkinTypes.js'
 const B = PUMPKIN_TYPES.buzzsaw
 // Practice; everyone standing.
 function setup(map) {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   if (map) { game.mapChoice = map; resetRound(game) }
   steps(game, 30)   // (stand up)
   return { game, me: game.players[0], dummy: game.players[1] }

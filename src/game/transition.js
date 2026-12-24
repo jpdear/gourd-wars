@@ -5,8 +5,7 @@
 
 import { Vec2 } from 'planck'
 import { BODY, CONFIG } from '../config.js'
-import { addPlayer, resetRound, spawnFor } from './game.js'
-import { mapDef } from '../maps/builtin.js'
+import { addPlayer, resetRound } from './game.js'
 import { lerp, wrapAngle } from '../util/math.js'
 
 export const MAP_SHIFT = CONFIG.view.w   // during a pan, the old map sits one screen to the left
@@ -15,7 +14,6 @@ export const transitionCamera = t => -MAP_SHIFT * (1 - ease(t))   // camera x (0
 
 export function startTransition(game, nextMap) {
   const from = game.map
-  const oldMap = from ? mapDef(from) : null
   // anyone waiting to join comes in now (standing at their spawn in the old map)
   for (const slot of game.joining) addPlayer(game, slot)
   game.joining = []
@@ -23,7 +21,7 @@ export function startTransition(game, nextMap) {
   // their old spawn if they fell off
   const starts = {}
   for (const p of game.players) {
-    const c = p.torso.getPosition(), old = oldMap ? spawnFor(oldMap, p.index) : p.spawn
+    const c = p.torso.getPosition(), old = p.spawn   // (still their spot in the old map)
     const onScreen = !p.dead && c.x > -1 && c.x < MAP_SHIFT + 1 && c.y > -1 && c.y < CONFIG.view.h + 1
     starts[p.index] = onScreen ? { x: c.x, y: c.y } : { x: old.x, y: old.y + 3 }
   }

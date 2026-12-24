@@ -13,7 +13,7 @@ import { makeSnapshot } from '../src/game/snapshot.js'
 const steps = (game, n, input = emptyInput()) => { for (let i = 0; i < n; i++) stepGame(game, [input, emptyInput()]) }
 // Testing Grounds: its two cannons fire at the left ground
 function testing() {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   game.mapChoice = 'testing'
   resetRound(game)
   return { game, me: game.players[0], cannons: MAPS.testing.cannons }

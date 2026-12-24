@@ -2,13 +2,13 @@
 // hooks: onSave(def), onPlaytest(id), onExit()
 // Its marks over the map are colored by the map's theme and EDITOR (render/palette.js).
 
-import { CONFIG, MAX_PLAYERS, PLAYER_COLORS, PLAYER_COLOR_NAMES } from '../../config.js'
+import { CONFIG } from '../../config.js'
 import { CANNON, CANNON_FACES, cannonParts, cannonPath, clampAim, mountPoint } from '../../game/cannons.js'
 import { BALE } from '../../game/level.js'
 import { restingPlanks } from '../../game/planks.js'
 import { PUMPKIN_TYPES, SPAWNABLE_TYPES } from '../../game/pumpkinTypes.js'
 import { MAPS } from '../../maps/builtin.js'
-import { MAP_LIMITS, checkMap, fillSpawns, roomToStand, toRuntimeMap } from '../../maps/mapData.js'
+import { MAP_LIMITS, MIN_SPAWNS, checkMap, fillSpawns, roomToStand, toRuntimeMap } from '../../maps/mapData.js'
 import { THEMES, skyColor } from '../../maps/themes.js'
 import { drawBale, drawBonfire, drawCannon, drawPitchforks } from '../../render/level.js'
 import { EDITOR, LEVEL, font } from '../../render/palette.js'
@@ -34,8 +34,7 @@ export function createEditor(canvas, view, hooks) {
 
   root.innerHTML = `
     <div class="bar">
-      ${EDITOR_TOOLS.map(t => t.spawn === undefined ? `<button data-tool="${t.id}" title="${t.label} (${t.key})">${t.label}</button>`
-        : `${t.spawn ? '' : '<span class="label">Spawns</span>'}<button class="spawn" data-tool="${t.id}" title="${t.label}: ${PLAYER_COLOR_NAMES[t.spawn]} (4)"><span class="dot" style="background:${PLAYER_COLORS[t.spawn]}"></span>${t.spawn + 1}</button>`).join('')}
+      ${EDITOR_TOOLS.map(t => `<button data-tool="${t.id}" title="${t.label} (${t.key})">${t.label}</button>`).join('')}
       <span class="gap"></span>
       <button data-ed="undo" title="Undo (Ctrl+Z)">Undo</button>
       <button data-ed="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
@@ -242,14 +241,9 @@ export function createEditor(canvas, view, hooks) {
       return
     }
     // click-to-place pieces: place it, then keep dragging it around until the mouse comes up
-    let kind, index
-    if (tool.startsWith('spawn')) { kind = 'spawns'; index = Number(tool.slice(5)) }
-    else {
-      kind = TOOL_KINDS[tool]
-      if (def[kind].length >= MAP_LIMITS[kind]) { setStatus(`That's as many ${PIECE_NAMES[kind].toLowerCase()}s as a map can have.`, true); return }
-      const o = kind === 'fires' ? { w: 1.4 } : kind === 'cannons' ? { ...CANNON.defaults } : {}
-      index = def[kind].push(o) - 1
-    }
+    const kind = TOOL_KINDS[tool]
+    if (def[kind].length >= MAP_LIMITS[kind]) { setStatus(`That's as many ${PIECE_NAMES[kind].toLowerCase()}s as a map can have.`, true); return }
+    const index = def[kind].push(kind === 'fires' ? { w: 1.4 } : kind === 'cannons' ? { ...CANNON.defaults } : {}) - 1
     const o = def[kind][index]
     placePiece(kind, o, m.x, m.y, m.free, index)
     if (kind === 'cannons' && o.face === undefined) {   // nothing to mount it on
@@ -354,8 +348,8 @@ export function createEditor(canvas, view, hooks) {
       else setTool('select')
       return
     }
-    const group = EDITOR_TOOLS.filter(t => (t.code || 'Digit' + t.key) === e.code)   // (4 = the spawns, again for the next one)
-    if (group.length) { const i = group.findIndex(t => t.id === tool); setTool(group[(i + 1) % group.length].id); return }
+    const pick = EDITOR_TOOLS.find(t => (t.code || 'Digit' + t.key) === e.code)
+    if (pick) { setTool(pick.id); return }
     const nudge = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code]
     if (nudge && piece(sel)) {
       e.preventDefault()
@@ -372,7 +366,7 @@ export function createEditor(canvas, view, hooks) {
   }
   function deleteSelected() {
     if (!piece(sel)) return
-    if (sel.kind === 'spawns') { setStatus('Spawns can\'t be deleted, just moved.', true); return }
+    if (sel.kind === 'spawns' && def.spawns.length <= MIN_SPAWNS) { setStatus(`A map needs at least ${MIN_SPAWNS} spawns.`, true); return }
     change(() => {
       if (sel.kind === 'planks') {   // its chains go with it (and the later planks' chains point one lower)
         const i = sel.index
@@ -384,7 +378,7 @@ export function createEditor(canvas, view, hooks) {
   }
   function duplicateSelected() {
     const o = piece(sel)
-    if (!o || sel.kind === 'spawns') return
+    if (!o) return
     if (def[sel.kind].length >= MAP_LIMITS[sel.kind]) { setStatus('That map has as many of those as it can.', true); return }
     if (sel.kind === 'chains') {   // a copy alongside it, on the same plank
       const p = def.planks[o.plank], copy = { ...o, hx: r3(Math.min(W, o.hx + 0.5)), ax: r3(clamp(o.ax + 0.5, -p.w / 2, p.w / 2)) }
@@ -491,7 +485,7 @@ export function createEditor(canvas, view, hooks) {
         props.innerHTML = '<p class="hint"></p>'
         props.firstChild.textContent = t.hint
       } else {
-        ref('props-title').textContent = sel.kind === 'spawns' ? `Spawn ${sel.index + 1} (${PLAYER_COLOR_NAMES[sel.index]})` : PIECE_NAMES[sel.kind]
+        ref('props-title').textContent = PIECE_NAMES[sel.kind]
         let html = `<div class="nums">${PIECE_FIELDS[sel.kind].map(([prop, label]) =>
           `<label>${label}<input type="number" step="0.25" data-prop="${prop}"></label>`).join('')}</div>`
         if (sel.kind === 'platforms') html += '<label class="check"><input type="checkbox" data-prop="wall"> Wall / ceiling</label>'
@@ -499,7 +493,7 @@ export function createEditor(canvas, view, hooks) {
           html += `<label class="field">Grows <select data-prop="only"><option value="">Any (see Pumpkins)</option>${
             SPAWNABLE_TYPES.map(k => `<option value="${k}">Only ${PUMPKIN_TYPES[k].name}</option>`).join('')}</select></label>`
         }
-        if (sel.kind !== 'spawns') html += '<button data-ed="delete-piece" class="danger">Delete</button>'
+        html += '<button data-ed="delete-piece" class="danger">Delete</button>'
         props.innerHTML = html
       }
     }
@@ -546,7 +540,7 @@ export function createEditor(canvas, view, hooks) {
       ctx.beginPath(); ctx.moveTo(X(0), Y(j)); ctx.lineTo(X(W), Y(j)); ctx.stroke()
     }
     // markers: spawns, what a patch grows
-    def.spawns.forEach((sp, i) => drawSpawnMarker(ctx, sp, i, X, Y, s))
+    def.spawns.forEach(sp => drawSpawnMarker(ctx, sp, theme.ink, X, Y, s))
     def.cannons.forEach((c, i) => drawCannonPath(ctx, c, sel && sel.kind === 'cannons' && sel.index === i, X, Y, s))
     for (const m of def.movers) {   // where each moving platform goes: a see-through copy + an arrow
       const e = moverEnd(m)
@@ -636,11 +630,11 @@ export function createEditor(canvas, view, hooks) {
     } else if (!drag && cursor && tool !== 'select') {
       // where a click would put it
       const ghost = { w: 1.4, length: 2.6, ...(tool === 'cannon' && CANNON.defaults) }
-      const kind = tool.startsWith('spawn') ? 'spawns' : TOOL_KINDS[tool]
+      const kind = TOOL_KINDS[tool]
       if (kind) {
         placePiece(kind, ghost, cursor.x, cursor.y, cursor.free, -1)
         ctx.globalAlpha = 0.5
-        if (kind === 'spawns') drawSpawnMarker(ctx, ghost, Number(tool.slice(5)), X, Y, s)
+        if (kind === 'spawns') drawSpawnMarker(ctx, ghost, theme.ink, X, Y, s)
         else if (kind === 'patches') drawPumpkin(ctx, X(ghost.x), Y(ghost.y + 0.32), 0.3 * s, 0, PUMPKIN_TYPES.classic)
         else if (kind === 'bales') drawBale(ctx, { x: ghost.x, y: ghost.y + BALE.h / 2, angle: 0, health: 1 }, X, Y, s)
         else if (kind === 'fires') { drawBonfire(ctx, ghost, X, Y, s, false); drawBonfire(ctx, ghost, X, Y, s, true) }
@@ -679,8 +673,8 @@ export function createEditor(canvas, view, hooks) {
       def.cannons = def.cannons || []   // (maps from before cannons)
       def.planks = def.planks || []     // (...and planks)
       def.chains = def.chains || []
-      fillSpawns(def)   // (always all four, so they can't go missing)
-      while (def.spawns.length < MAX_PLAYERS) def.spawns.push({ x: 5 + 7 * def.spawns.length, y: 4 })
+      fillSpawns(def)   // (at least four, so they can't go missing)
+      while (def.spawns.length < MIN_SPAWNS) def.spawns.push({ x: 5 + 7 * def.spawns.length, y: 4 })
       savedJson = json()
       tool = 'select'; sel = null; hover = null; drag = null; undo = []; redo = []; exitArmed = false; selKey = ''
       api.active = true

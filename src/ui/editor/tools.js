@@ -3,12 +3,10 @@
 // normal renderer (no players, nothing moving), and the editor draws its markers, handles
 // and the piece being placed on top.
 
-import { PLAYER_COLORS, PLAYER_COLOR_NAMES } from '../../config.js'
 import { cannonParts } from '../../game/cannons.js'
 import { BALE, TINE } from '../../game/level.js'
 import { chainStart } from '../../game/planks.js'
 import { SPAWN_ROOM } from '../../maps/mapData.js'
-import { font } from '../../render/palette.js'
 import { distToSegment } from '../../util/math.js'
 
 export const EDITOR_MAP_ID = '__editor'   // (ids starting with __ stay out of the menus and rotation)
@@ -16,10 +14,7 @@ export const EDITOR_TOOLS = [
   { id: 'select', label: 'Select', key: '1', hint: 'Click a piece to select it. Drag it to move it, drag the white handles to resize. Delete removes it, Ctrl+D copies it, arrow keys nudge it.' },
   { id: 'platform', label: 'Platform', key: '2', hint: 'Drag to draw a platform (or click for a small one).' },
   { id: 'wall', label: 'Wall', key: '3', hint: 'Drag to draw a wall or a ceiling. Walls are solid like platforms, but have no grass and don\'t count as floors.' },
-  ...PLAYER_COLOR_NAMES.map((color, i) => ({
-    id: 'spawn' + i, label: `Spawn ${i + 1}`, key: '4', spawn: i,
-    hint: `Click to move ${color}'s spawn (player ${i + 1}). It lands on the platform under the cursor. Press 4 again for the next spawn.`,
-  })),
+  { id: 'spawn', label: 'Spawn', key: '4', hint: 'Click to add a spawn: it lands on the platform under the cursor. A map has 4 to 8, and each map players start at random ones.' },
   { id: 'patch', label: 'Patch', key: '5', hint: 'Click to plant a pumpkin patch on a platform. Select it to make it grow just one kind of pumpkin.' },
   { id: 'bale', label: 'Hay Bale', key: '6', hint: 'Click to place a hay bale. Bales stack on top of each other.' },
   { id: 'spikes', label: 'Pitchforks', key: '7', hint: 'Drag along a platform to lay a row of pitchforks (they hurt and bounce you up).' },
@@ -31,7 +26,7 @@ export const EDITOR_TOOLS = [
 ]
 export const PIECE_NAMES = { movers: 'Moving platform', platforms: 'Platform', spawns: 'Spawn', patches: 'Patch', bales: 'Hay bale', spikes: 'Pitchforks', fires: 'Bonfire', cannons: 'Gourd cannon', planks: 'Plank', chains: 'Chain' }
 export const PIECE_KINDS = ['spawns', 'cannons', 'chains', 'patches', 'bales', 'fires', 'spikes', 'planks', 'movers', 'platforms']   // click order: top first
-export const TOOL_KINDS = { patch: 'patches', bale: 'bales', fire: 'fires', cannon: 'cannons' }
+export const TOOL_KINDS = { spawn: 'spawns', patch: 'patches', bale: 'bales', fire: 'fires', cannon: 'cannons' }
 // number fields for the selected piece: [prop, label, min, max]
 export const PIECE_FIELDS = {
   platforms: [['x', 'X'], ['y', 'Y'], ['w', 'Width', 0.25, 32], ['h', 'Height', 0.25, 18]],
@@ -92,8 +87,8 @@ export function pieceHandles(kind, o, plank) {
 }
 
 // A stand-in stick figure where a player starts.
-export function drawSpawnMarker(ctx, sp, i, X, Y, s) {
-  const color = PLAYER_COLORS[i]
+// a spawn: a stick figure in the map's ink (spawns belong to nobody: no color, no number)
+export function drawSpawnMarker(ctx, sp, color, X, Y, s) {
   ctx.strokeStyle = color
   ctx.lineWidth = 0.1 * s
   ctx.lineCap = 'round'
@@ -105,9 +100,5 @@ export function drawSpawnMarker(ctx, sp, i, X, Y, s) {
   ctx.beginPath()
   ctx.arc(X(sp.x), Y(sp.y + 1.62), 0.22 * s, 0, Math.PI * 2)
   ctx.stroke()
-  ctx.fillStyle = color
-  ctx.font = font('text', 0.36 * s, 600)
-  ctx.textAlign = 'center'
-  ctx.fillText(String(i + 1), X(sp.x), Y(sp.y + 2.05))
   ctx.lineCap = 'butt'
 }

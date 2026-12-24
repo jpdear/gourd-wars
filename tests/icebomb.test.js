@@ -13,7 +13,7 @@ const C = PUMPKIN_TYPES.icebomb.chill
 // Practice: you and a dummy, standing. The Patch: the main floor's top at 4.4, x 9 to 23 (a
 // pumpkin patch at 16).
 function setup() {
-  const game = createGame()
+  const game = createGame({ spawnsBySlot: true })
   steps(game, 30)   // (stand up)
   return { game, me: game.players[0], dummy: game.players[1] }
 }

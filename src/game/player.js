@@ -15,6 +15,7 @@ import { baleAt, coatAt, damageBale, onIce } from './level.js'
 import { findPickup } from './pickups.js'
 import { PLAYER_BIT, chainAt, damageChain, findGrip } from './planks.js'
 import { applyHit, launch, spawnPumpkin } from './pumpkins.js'
+import { comebackSpawn } from './spawns.js'
 import { PUMPKIN_TYPES, throwSpeeds } from './pumpkinTypes.js'
 import { clamp, distToSegment, lerp, r3, wrapAngle } from '../util/math.js'
 
@@ -1160,12 +1161,18 @@ export class Player {
     }
     if (this.reviveTimer > 0) {
       this.reviveTimer -= dt
-      if (this.reviveTimer <= 0) this.respawn()
+      if (this.reviveTimer <= 0) this.comeBack(game)
     }
     if (this.dead && !game.match) {   // practice: come back; in a match you're out until the next round
       this.respawnTimer -= dt
-      if (this.respawnTimer <= 0) this.respawn()
+      if (this.respawnTimer <= 0) this.comeBack(game)
     }
+  }
+
+  // practice: back at a random spawn (see spawns.js)
+  comeBack(game) {
+    this.spawn = comebackSpawn(game, this)
+    this.respawn()
   }
 
   respawn() {
