@@ -52,9 +52,11 @@ export function drawMapFront(ctx, map, X, Y, s, moverPos, t) {
 // --- the backdrop (cached) ---
 
 const caches = new Map()   // theme → { key, canvas } (the most recently used last)
+const CACHE_MAX = 4096     // widest cache, in device pixels
 function drawBackdrop(ctx, theme, X, Y, s) {
   const T = ctx.getTransform(), scale = Math.hypot(T.a, T.b)   // (device px per px: the screen's pixel ratio)
-  const w = Math.max(1, Math.round(W * s * scale)), h = Math.max(1, Math.round(H * s * scale)), key = `${w}x${h}`
+  const px = Math.min(W * s * scale, CACHE_MAX)   // (the map editor zoomed in: no bigger than this, the backdrop's soft anyway)
+  const w = Math.max(1, Math.round(px)), h = Math.max(1, Math.round(px * H / W)), key = `${w}x${h}`
   let cache = caches.get(theme)
   if (!cache || cache.key !== key) {
     const canvas = cache ? cache.canvas : document.createElement('canvas')

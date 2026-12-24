@@ -115,3 +115,9 @@
 #editor .check { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; }
 #editor .check input { width: auto; margin: 0; accent-color: var(--pumpkin); }
 @media (prefers-reduced-motion: reduce) { #editor .details .fold svg { transition: none; } }
+
+/* the zoom card, top left: − 150% + Fit */
+#editor .zoom { top: 68px; left: 16px; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 14px; }
+#editor .zoom button.icon { width: 30px; height: 30px; background: transparent; }
+#editor .zoom .pct { min-width: 46px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+#editor .zoom button[data-ed="fit"] { padding: 5px 10px; box-shadow: none; }

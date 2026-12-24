@@ -9,6 +9,10 @@
 // works) and the selected piece's details (bottom right, can be folded away). Tools are icons only; hovering
 // one shows its name, key and how it works. One popover (a group's strip, the map card, the checks list)
 // is open at a time.
+//
+// Zoom and pan: the scroll wheel (or a trackpad pinch) zooms in toward the cursor, + / − / 0 zoom in, out, and
+// back to the whole map; Space + drag or a middle-button drag moves around. The little zoom card (top left)
+// does the same. (The camera: how far in, and which map point is in the middle of the room under the bar.)
 
 import { CONFIG } from '../../config.js'
 import { CANNON, CANNON_FACES, cannonParts, cannonPath, clampAim, mountPoint } from '../../game/cannons.js'
@@ -69,6 +73,12 @@ export function createEditor(canvas, view, hooks) {
       <label class="field">Name <input data-map="name" type="text" maxlength="32" spellcheck="false"></label>
       <label class="field">Theme <select data-map="theme">${Object.keys(THEMES).map(k => `<option value="${k}">${THEMES[k].name}</option>`).join('')}</select></label>
       <p class="note" data-ref="spawn-count"></p>
+    </div>
+    <div class="card zoom" aria-label="Zoom">
+      <button class="icon" data-ed="zoom-out" aria-label="Zoom out" data-tip="zoom-out">${icon('minus', 18)}</button>
+      <span class="pct" data-ref="zoom"></span>
+      <button class="icon" data-ed="zoom-in" aria-label="Zoom in" data-tip="zoom-in">${icon('plus', 18)}</button>
+      <button data-ed="fit" data-tip="fit">Fit</button>
     </div>
     <div class="tip" data-ref="tip" role="tooltip" hidden><div class="tip-head"><b data-ref="tip-name"></b><kbd data-ref="tip-key"></kbd></div><p data-ref="tip-text"></p></div>
     <div class="checks">
@@ -244,10 +254,57 @@ export function createEditor(canvas, view, hooks) {
     }
   }
 
+  // --- zoom and pan ---
+  const ZOOM_MAX = 4, ZOOM_STEP = 1.25
+  let cam = { z: 1, u: W / 2, v: H / 2 }   // how far in (1: the whole map), and the map point in the middle (meters from the left, from the top)
+  let fit = { s: 1, cx: 0, cy: 0, rw: 1, rh: 1 }   // the map fit into the room under the bar: its scale, the room's middle and size (px)
+  let panning = null, spaceDown = false
+  // (resize() fits the map in, then hands it here)
+  function aim() {
+    fit = { s: view.s, cx: view.ox + W * view.s / 2, cy: view.oy + H * view.s / 2, rw: view.w, rh: view.h - bar.offsetHeight }
+    place()
+  }
+  function place() {
+    // keep the map filling the room as far as it can: its middle can't come nearer an edge than half the room
+    const s = fit.s * cam.z, hw = fit.rw / (2 * s), hh = fit.rh / (2 * s)
+    cam.u = hw >= W / 2 ? W / 2 : clamp(cam.u, hw, W - hw)
+    cam.v = hh >= H / 2 ? H / 2 : clamp(cam.v, hh, H - hh)
+    view.s = s
+    view.ox = fit.cx - cam.u * s
+    view.oy = fit.cy - cam.v * s
+    ref('zoom').textContent = Math.round(cam.z * 100) + '%'
+    root.querySelector('[data-ed=zoom-out]').toggleAttribute('disabled', cam.z <= 1)
+    root.querySelector('[data-ed=zoom-in]').toggleAttribute('disabled', cam.z >= ZOOM_MAX)
+    root.querySelector('[data-ed=fit]').toggleAttribute('disabled', cam.z <= 1)
+  }
+  // zoom to z, keeping the map point at screen (sx, sy) where it is
+  function zoomAt(z, sx, sy) {
+    z = clamp(z, 1, ZOOM_MAX)
+    const u = (sx - view.ox) / view.s, v = (sy - view.oy) / view.s, s = fit.s * z
+    cam = { z, u: u + (fit.cx - sx) / s, v: v + (fit.cy - sy) / s }
+    place()
+  }
+  const zoomBy = k => zoomAt(cam.z * k, fit.cx, fit.cy)
+  function panBy(dx, dy) { cam.u -= dx / view.s; cam.v -= dy / view.s; place() }
+  canvas.addEventListener('wheel', e => {
+    if (!api.active) return
+    e.preventDefault()
+    zoomAt(cam.z * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), e.clientX, e.clientY)   // (a trackpad pinch: ctrl + small steps)
+  }, { passive: false })
+  window.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; if (!panning) canvas.style.cursor = '' } })
+  window.addEventListener('blur', () => { spaceDown = false; panning = null })
+
   // --- mouse ---
   const worldAt = e => ({ x: (e.clientX - view.ox) / view.s, y: H - (e.clientY - view.oy) / view.s, free: e.shiftKey })
   function onDown(e) {
-    if (!api.active || e.button !== 0) return
+    if (!api.active) return
+    if (e.button === 1 || (e.button === 0 && spaceDown)) {   // moving around
+      e.preventDefault()
+      panning = { x: e.clientX, y: e.clientY, button: e.button }
+      canvas.style.cursor = 'grabbing'
+      return
+    }
+    if (e.button !== 0) return
     if (openPop) { openPop = null; updatePanel(); return }   // (a click away just closes it)
     const m = worldAt(e)
     const before = json()
@@ -308,6 +365,11 @@ export function createEditor(canvas, view, hooks) {
   }
   function onMove(e) {
     if (!api.active) return
+    if (panning) {
+      panBy(e.clientX - panning.x, e.clientY - panning.y)
+      panning.x = e.clientX; panning.y = e.clientY
+      return
+    }
     const m = cursor = worldAt(e)
     const inside = e.target === canvas && m.x >= 0 && m.x <= W && m.y >= 0 && m.y <= H
     ref('coords').textContent = inside ? `x ${m.x.toFixed(2)}  y ${m.y.toFixed(2)}` : ''
@@ -326,6 +388,7 @@ export function createEditor(canvas, view, hooks) {
     }
     // cursor shape
     let c = 'crosshair'
+    if (spaceDown) { hover = null; canvas.style.cursor = 'grab'; return }
     if (tool === 'select') {
       const h = !drag && hitHandle(m.x, m.y)
       hover = drag ? null : h ? null : hitPiece(m.x, m.y)
@@ -342,6 +405,7 @@ export function createEditor(canvas, view, hooks) {
     o.y2 = clamp(r3(orig.y2 + o.y - orig.y), 0, H)
   }
   function onUp(e) {
+    if (panning && e.button === panning.button) { panning = null; canvas.style.cursor = spaceDown ? 'grab' : ''; return }
     if (!api.active || !drag || e.button !== 0) return
     const d = drag
     drag = null
@@ -398,6 +462,15 @@ export function createEditor(canvas, view, hooks) {
     if (mod && e.code === 'KeyD') { e.preventDefault(); duplicateSelected(); return }
     if (mod) return
     if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); deleteSelected(); return }
+    if (e.code === 'Space') {   // (held: drag to move around)
+      e.preventDefault()
+      document.activeElement?.blur?.()
+      if (!spaceDown) { spaceDown = true; hover = null; if (!panning && !drag) canvas.style.cursor = 'grab' }
+      return
+    }
+    const zoomKey = { Equal: () => zoomBy(ZOOM_STEP), NumpadAdd: () => zoomBy(ZOOM_STEP), Minus: () => zoomBy(1 / ZOOM_STEP),
+      NumpadSubtract: () => zoomBy(1 / ZOOM_STEP), Digit0: () => zoomAt(1, fit.cx, fit.cy), Numpad0: () => zoomAt(1, fit.cx, fit.cy) }[e.code]
+    if (zoomKey) { e.preventDefault(); zoomKey(); return }
     if (e.code === 'Escape') {
       if (openPop) { openPop = null; updatePanel() }   // (a popover first)
       else if (drag) { def = JSON.parse(drag.before); drag = null; refresh() }
@@ -482,6 +555,9 @@ export function createEditor(canvas, view, hooks) {
     'delete-piece': () => deleteSelected(),
     duplicate: () => duplicateSelected(),
     fold: () => { folded = !folded; updatePanel() },
+    'zoom-in': () => zoomBy(ZOOM_STEP),
+    'zoom-out': () => zoomBy(1 / ZOOM_STEP),
+    fit: () => zoomAt(1, fit.cx, fit.cy),
   }
   root.addEventListener('click', e => {
     const b = e.target.closest('button')
@@ -501,7 +577,12 @@ export function createEditor(canvas, view, hooks) {
   })
 
   // --- tooltips: a tool's name, key and how it works (and the groups', Undo's, Redo's) ---
-  const TIPS = { undo: ['Undo', 'Ctrl+Z', ''], redo: ['Redo', 'Ctrl+Shift+Z', ''] }
+  const TIPS = {
+    undo: ['Undo', 'Ctrl+Z', ''], redo: ['Redo', 'Ctrl+Shift+Z', ''],
+    'zoom-in': ['Zoom in', '+', 'Or scroll the mouse wheel over the map: it zooms toward the cursor.'],
+    'zoom-out': ['Zoom out', '−', ''],
+    fit: ['Fit', '0', 'Show the whole map. Zoomed in, hold Space and drag (or drag with the middle button) to move around.'],
+  }
   function tipFor(id) {
     const t = EDITOR_TOOL[id]
     if (t) return [t.label, t.key, t.hint]
@@ -656,8 +737,15 @@ export function createEditor(canvas, view, hooks) {
   // --- drawing on top of the map ---
   function drawOverlay(ctx, X, Y, s) {
     const theme = THEMES[def.theme]
-    // grid: a line every meter, stronger every 4
+    // grid: a line every meter, stronger every 4 (zoomed in far enough: faint quarter-meter lines too, what it snaps to)
     ctx.lineWidth = 1
+    if (s >= 80) {
+      ctx.strokeStyle = hexA(theme.ink, 0.035)
+      ctx.beginPath()
+      for (let i = 0.25; i < W; i += 0.25) if (i % 1) { ctx.moveTo(X(i), Y(0)); ctx.lineTo(X(i), Y(H)) }
+      for (let j = 0.25; j < H; j += 0.25) if (j % 1) { ctx.moveTo(X(0), Y(j)); ctx.lineTo(X(W), Y(j)) }
+      ctx.stroke()
+    }
     for (let i = 0; i <= W; i++) {
       ctx.strokeStyle = hexA(theme.ink, i % 4 ? 0.06 : 0.14)
       ctx.beginPath(); ctx.moveTo(X(i), Y(0)); ctx.lineTo(X(i), Y(H)); ctx.stroke()
@@ -795,6 +883,7 @@ export function createEditor(canvas, view, hooks) {
       while (def.spawns.length < MIN_SPAWNS) def.spawns.push({ x: 5 + 7 * def.spawns.length, y: 4 })
       savedJson = json()
       tool = 'select'; sel = null; hover = null; drag = null; undo = []; redo = []; exitArmed = false; selKey = ''; openPop = null
+      cam = { z: 1, u: W / 2, v: H / 2 }; panning = null; spaceDown = false
       api.active = true
       root.classList.add('open')
       setStatus('')
@@ -811,6 +900,8 @@ export function createEditor(canvas, view, hooks) {
     insets() {
       return { top: api.active ? bar.offsetHeight : 0, right: 0 }
     },
+    // after the map's been fit into the window: zoom and pan it (the view's scale and offsets) as the camera says
+    aim,
     // what render() draws: the map with its bales and ripe patches, no players
     snapshot() {
       return {

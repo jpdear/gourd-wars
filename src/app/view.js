@@ -3,7 +3,7 @@ import { CONFIG } from '../config.js'
 import { pixelRatio } from '../render/gfx.js'
 import { app } from './state.js'
 
-// Fit the arena (CONFIG.view, in meters) into the window, next to the map editor's toolbar and panel.
+// Fit the arena (CONFIG.view, in meters) into the window, under the map editor's toolbar (which then zooms and pans it).
 // (Call it whenever either changes size.)
 export function resize() {
   const { canvas, ctx, view } = app
@@ -18,4 +18,5 @@ export function resize() {
   view.s = Math.min(w / CONFIG.view.w, h / CONFIG.view.h)
   view.ox = (w - CONFIG.view.w * view.s) / 2
   view.oy = inset.top + (h - CONFIG.view.h * view.s) / 2
+  if (app.editor.active) app.editor.aim()   // (its zoom and pan)
 }
