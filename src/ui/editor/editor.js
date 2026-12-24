@@ -1,6 +1,14 @@
-// MAP EDITOR — the editor itself (tools and piece shapes are in tools.js).
+// MAP EDITOR — the editor itself (tools and piece shapes are in tools.js, toolbar pictures in icons.js).
 // hooks: onSave(def), onPlaytest(id), onExit()
 // Its marks over the map are colored by the map's theme and EDITOR (render/palette.js).
+//
+// Layout: one bar along the top (Select, then the Build / Hazards / Gameplay groups, each opening a strip
+// of its tools; the map's name in the middle, which opens its name / theme / spawns card; Undo, Redo,
+// Play Test, Exit on the right), and the map filling the rest, with small cards floating over it: the
+// checks badge (top right, opens the list of problems), the hint bar (bottom left: how the tool in use
+// works) and the selected piece's details (bottom right, can be folded away). Tools are icons only; hovering
+// one shows its name, key and how it works. One popover (a group's strip, the map card, the checks list)
+// is open at a time.
 
 import { CONFIG } from '../../config.js'
 import { CANNON, CANNON_FACES, cannonParts, cannonPath, clampAim, mountPoint } from '../../game/cannons.js'
@@ -13,7 +21,8 @@ import { THEMES, skyColor } from '../../maps/themes.js'
 import { drawBale, drawBonfire, drawCannon, drawPitchforks } from '../../render/level.js'
 import { EDITOR, LEVEL, font } from '../../render/palette.js'
 import { drawPumpkin } from '../../render/pumpkins.js'
-import { EDITOR_MAP_ID, EDITOR_TOOLS, PIECE_FIELDS, PIECE_KINDS, PIECE_NAMES, TOOL_KINDS, cannonSpeedAt, chainLine, drawSpawnMarker, moverEnd, onChain, pieceBox, pieceHandles } from './tools.js'
+import { icon } from './icons.js'
+import { EDITOR_GROUPS, EDITOR_MAP_ID, EDITOR_TOOL, EDITOR_TOOLS, PIECE_FIELDS, PIECE_KINDS, PIECE_NAMES, TOOL_KINDS, cannonSpeedAt, chainLine, drawSpawnMarker, moverEnd, onChain, pieceBox, pieceHandles } from './tools.js'
 import { hexA } from '../../util/color.js'
 import { clamp, r3 } from '../../util/math.js'
 
@@ -30,29 +39,54 @@ export function createEditor(canvas, view, hooks) {
   let undo = [], redo = []  // map data as JSON
   let exitArmed = false     // Exit clicked once with unsaved changes
   let problems = { errors: [], warnings: [] }
-  let selKey = ''           // which piece the property panel was built for
+  let selKey = ''           // which piece the details card was built for
+  let openPop = null        // the popover that's open: a group's id, 'map' or 'checks' (or none)
+  let folded = false        // the details card folded away
 
+  const toolButton = t => `<button class="tool" data-tool="${t.id}" aria-label="${t.label}" data-tip="${t.id}">${icon(t.id)}</button>`
   root.innerHTML = `
     <div class="bar">
-      ${EDITOR_TOOLS.map(t => `<button data-tool="${t.id}" title="${t.label} (${t.key})">${t.label}</button>`).join('')}
-      <span class="gap"></span>
-      <button data-ed="undo" title="Undo (Ctrl+Z)">Undo</button>
-      <button data-ed="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
-      <button data-ed="save" title="Save (Ctrl+S)">Save</button>
-      <button data-ed="playtest" class="primary">Play Test</button>
-      <button data-ed="exit">Exit</button>
+      <div class="tools">
+        ${toolButton(EDITOR_TOOL.select)}
+        <span class="sep"></span>
+        ${EDITOR_GROUPS.map(g => `<div class="group" data-group="${g.id}">
+          <button class="tool group-btn" data-open="${g.id}" aria-label="${g.label} tools" aria-haspopup="true" aria-expanded="false" data-tip="group:${g.id}"><span class="gi"></span>${icon('caret', 12)}</button>
+          <div class="strip" role="group" aria-label="${g.label} tools">${g.tools.map(id => toolButton(EDITOR_TOOL[id])).join('')}</div>
+        </div>`).join('')}
+      </div>
+      <div class="title">
+        <button class="map-name" data-open="map" aria-haspopup="true" aria-expanded="false" title="Name, theme and spawns"><span data-ref="name"></span>${icon('caret', 12)}</button>
+        <button class="save" data-ed="save" title="Save (Ctrl+S)">Save</button>
+      </div>
+      <div class="actions">
+        <button class="icon" data-ed="undo" aria-label="Undo" data-tip="undo">${icon('undo', 20)}</button>
+        <button class="icon" data-ed="redo" aria-label="Redo" data-tip="redo">${icon('redo', 20)}</button>
+        <button data-ed="playtest" class="primary">${icon('play', 14)}Play Test</button>
+        <button data-ed="exit" class="exit">Exit</button>
+      </div>
     </div>
-    <div class="panel">
-      <h3>Map</h3>
+    <div class="card map-card" data-pop="map" hidden>
       <label class="field">Name <input data-map="name" type="text" maxlength="32" spellcheck="false"></label>
       <label class="field">Theme <select data-map="theme">${Object.keys(THEMES).map(k => `<option value="${k}">${THEMES[k].name}</option>`).join('')}</select></label>
-      <p class="status" data-ref="status"></p>
-      <h3 data-ref="props-title"></h3>
+      <p class="note" data-ref="spawn-count"></p>
+    </div>
+    <div class="tip" data-ref="tip" role="tooltip" hidden><div class="tip-head"><b data-ref="tip-name"></b><kbd data-ref="tip-key"></kbd></div><p data-ref="tip-text"></p></div>
+    <div class="checks">
+      <button class="badge" data-open="checks" data-ref="badge" aria-haspopup="true" aria-expanded="false"></button>
+      <div class="card problems" data-pop="checks" data-ref="problems" hidden></div>
+    </div>
+    <p class="toast" data-ref="status" role="status"></p>
+    <div class="hint-bar"><b data-ref="hint-name"></b><span data-ref="hint-text"></span><span class="coords" data-ref="coords"></span></div>
+    <section class="card details" data-ref="details" aria-label="Selected piece" hidden>
+      <div class="details-head">
+        <h3 data-ref="props-title"></h3>
+        <button data-ed="duplicate" title="Copy (Ctrl+D)">Copy</button>
+        <button data-ed="delete-piece" class="danger-text" title="Delete (Del)">Delete</button>
+        <button class="icon fold" data-ed="fold" aria-label="Fold away" data-ref="fold">${icon('caret', 16)}</button>
+      </div>
       <div data-ref="props"></div>
-      <h3>Checks</h3>
-      <div data-ref="problems"></div>
-    </div>`
-  const bar = root.querySelector('.bar'), panel = root.querySelector('.panel')
+    </section>`
+  const bar = root.querySelector('.bar'), details = root.querySelector('.details')
   const ref = name => root.querySelector(`[data-ref=${name}]`)
   const nameInput = root.querySelector('[data-map=name]'), themeSelect = root.querySelector('[data-map=theme]')
 
@@ -78,6 +112,7 @@ export function createEditor(canvas, view, hooks) {
       if (p) { c.ax = r3(clamp(c.ax, -p.w / 2, p.w / 2)); c.ay = r3(clamp(c.ay, -p.h / 2, p.h / 2)) }
     }
     MAPS[EDITOR_MAP_ID] = toRuntimeMap(def)
+    canvas.style.background = skyColor(THEMES[def.theme])   // (round the map, if the window isn't its shape: its sky, not dark strips)
     problems = checkMap(def)
     if (sel && !piece(sel)) sel = null
     updatePanel()
@@ -150,8 +185,10 @@ export function createEditor(canvas, view, hooks) {
   }
 
   // --- what's under the cursor ---
-  function hitPiece(x, y) {
+  // (skip: kinds to look past)
+  function hitPiece(x, y, skip = []) {
     for (const kind of PIECE_KINDS) {
+      if (skip.includes(kind)) continue
       let best = null, bestArea = Infinity
       def[kind].forEach((o, index) => {
         if (kind === 'chains') { if (onChain(o, def.planks[o.plank], x, y)) best = { kind, index }; return }   // (by its line, not its box)
@@ -173,6 +210,11 @@ export function createEditor(canvas, view, hooks) {
     if (sel.kind === 'movers' && inPieceBox('movers', moverEnd(o), x, y)) return { id: 'end', cursor: 'move' }
     return null
   }
+  // With a tool other than Select, clicking a piece picks it up (switching to Select) instead of placing
+  // something, except what that tool builds on: the floor a spawn goes on, the plank a chain holds, ...
+  const FLOORS = ['platforms', 'movers', 'planks']
+  const BUILDS_ON = { spawn: FLOORS, patch: FLOORS, fire: FLOORS, spikes: FLOORS, cannon: FLOORS, bale: [...FLOORS, 'bales'], chain: ['planks'] }
+  const pickUpAt = (x, y) => (tool === 'select' ? null : hitPiece(x, y, BUILDS_ON[tool] || []))
   const inPieceBox = (kind, o, x, y) => { const b = pieceBox(kind, o); return x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 }
   function dragHandle(o, orig, id, x, y, free, start) {
     if (id === 'end') {   // a mover's far end (keeping its edges on the grid, like the start)
@@ -206,6 +248,7 @@ export function createEditor(canvas, view, hooks) {
   const worldAt = e => ({ x: (e.clientX - view.ox) / view.s, y: H - (e.clientY - view.oy) / view.s, free: e.shiftKey })
   function onDown(e) {
     if (!api.active || e.button !== 0) return
+    if (openPop) { openPop = null; updatePanel(); return }   // (a click away just closes it)
     const m = worldAt(e)
     const before = json()
     if (tool === 'select') {
@@ -224,6 +267,14 @@ export function createEditor(canvas, view, hooks) {
       updatePanel()
       if (sel && sel.kind === 'chains') drag = { type: 'handle', id: 'hook', before, orig: { ...piece(sel) }, start: m }   // (dragging a chain moves its hook)
       else if (sel) drag = { type: 'move', before, start: m, orig: { ...piece(sel) } }
+      return
+    }
+    const grab = pickUpAt(m.x, m.y)
+    if (grab) {   // a piece that's there already: Select it, ready to drag
+      setTool('select')
+      sel = grab
+      updatePanel()
+      drag = sel.kind === 'chains' ? { type: 'handle', id: 'hook', before, orig: { ...piece(sel) }, start: m } : { type: 'move', before, start: m, orig: { ...piece(sel) } }
       return
     }
     if (tool === 'chain') {   // pressed on a plank: drag from there up to the hook
@@ -258,6 +309,8 @@ export function createEditor(canvas, view, hooks) {
   function onMove(e) {
     if (!api.active) return
     const m = cursor = worldAt(e)
+    const inside = e.target === canvas && m.x >= 0 && m.x <= W && m.y >= 0 && m.y <= H
+    ref('coords').textContent = inside ? `x ${m.x.toFixed(2)}  y ${m.y.toFixed(2)}` : ''
     if (drag) {
       if (drag.type === 'move') {
         const o = piece(sel)
@@ -277,6 +330,9 @@ export function createEditor(canvas, view, hooks) {
       const h = !drag && hitHandle(m.x, m.y)
       hover = drag ? null : h ? null : hitPiece(m.x, m.y)
       c = drag && drag.type === 'move' ? 'grabbing' : h ? h.cursor : hover ? 'grab' : 'default'
+    } else {   // (a piece a click would pick up instead: outlined, and no ghost of what would be placed)
+      hover = drag ? null : pickUpAt(m.x, m.y)
+      if (hover) c = 'pointer'
     }
     canvas.style.cursor = c
   }
@@ -306,7 +362,7 @@ export function createEditor(canvas, view, hooks) {
       const p = x1 - x0 >= 0.5 && y1 - y0 >= 0.1 ? { x: r3((x0 + x1) / 2), y: r3((y0 + y1) / 2), w: r3(x1 - x0), h: r3(Math.min(4, y1 - y0)) }
         : { x: d.x0, y: r3(d.y0 - 0.15), w: 3, h: 0.3 }   // just a click: a 3 m plank with its top at the click
       sel = { kind: 'planks', index: def.planks.push(p) - 1 }
-      if (!def.chains.some(c => c.plank === sel.index)) setStatus('Now hang it up with the Chain tool (H), or it falls when the round starts.')
+      if (!def.chains.some(c => c.plank === sel.index)) setStatus('Now hang it up with the Chain tool (L), or it falls when the round starts.')
     } else if (d.type === 'chain') {
       const hook = hookAt(d.x1, d.y1, d.free), end = { x: def.planks[d.plank].x + d.ax, y: def.planks[d.plank].y + d.ay }
       if (Math.hypot(hook.hx - end.x, hook.hy - end.y) < 0.3) { setStatus('Drag from the plank up to where the chain hangs from.', true); return }
@@ -331,7 +387,7 @@ export function createEditor(canvas, view, hooks) {
   canvas.addEventListener('mousedown', onDown)
   window.addEventListener('mousemove', onMove)
   window.addEventListener('mouseup', onUp)
-  canvas.addEventListener('mouseleave', () => { cursor = null; hover = null })
+  canvas.addEventListener('mouseleave', () => { cursor = null; hover = null; ref('coords').textContent = '' })
 
   // --- keys (all keys go here while editing) ---
   function onKey(e) {
@@ -343,12 +399,13 @@ export function createEditor(canvas, view, hooks) {
     if (mod) return
     if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); deleteSelected(); return }
     if (e.code === 'Escape') {
-      if (drag) { def = JSON.parse(drag.before); drag = null; refresh() }
+      if (openPop) { openPop = null; updatePanel() }   // (a popover first)
+      else if (drag) { def = JSON.parse(drag.before); drag = null; refresh() }
       else if (sel) { sel = null; updatePanel() }
       else setTool('select')
       return
     }
-    const pick = EDITOR_TOOLS.find(t => (t.code || 'Digit' + t.key) === e.code)
+    const pick = EDITOR_TOOLS.find(t => 'Key' + t.key === e.code)
     if (pick) { setTool(pick.id); return }
     const nudge = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code]
     if (nudge && piece(sel)) {
@@ -423,23 +480,58 @@ export function createEditor(canvas, view, hooks) {
       hooks.onExit()
     },
     'delete-piece': () => deleteSelected(),
+    duplicate: () => duplicateSelected(),
+    fold: () => { folded = !folded; updatePanel() },
   }
   root.addEventListener('click', e => {
     const b = e.target.closest('button')
     if (!b) return
     b.blur()
-    if (b.dataset.tool) setTool(b.dataset.tool)
-    if (b.dataset.ed) buttonActions[b.dataset.ed]?.()
-    else if (b.dataset.problem) {
+    hideTip()
+    if (b.dataset.tool) { openPop = null; setTool(b.dataset.tool) }
+    else if (b.dataset.open) { openPop = openPop === b.dataset.open ? null : b.dataset.open; updatePanel() }
+    else if (b.dataset.ed) buttonActions[b.dataset.ed]?.()
+    else if (b.dataset.problem) {   // Show me: select it
       const [kind, index] = b.dataset.problem.split(':')
+      openPop = null
       setTool('select')
       sel = { kind, index: Number(index) }
       updatePanel()
     }
   })
+
+  // --- tooltips: a tool's name, key and how it works (and the groups', Undo's, Redo's) ---
+  const TIPS = { undo: ['Undo', 'Ctrl+Z', ''], redo: ['Redo', 'Ctrl+Shift+Z', ''] }
+  function tipFor(id) {
+    const t = EDITOR_TOOL[id]
+    if (t) return [t.label, t.key, t.hint]
+    const g = id.startsWith('group:') && EDITOR_GROUPS.find(g => 'group:' + g.id === id)
+    if (g) return [g.label, '', g.tools.map(t => EDITOR_TOOL[t].label).join(' · ')]
+    return TIPS[id]
+  }
+  function showTip(b) {
+    const [name, key, text] = tipFor(b.dataset.tip)
+    const tip = ref('tip')
+    ref('tip-name').textContent = name
+    ref('tip-key').textContent = key
+    ref('tip-key').hidden = !key
+    ref('tip-text').textContent = text
+    ref('tip-text').hidden = !text
+    tip.hidden = false
+    const r = b.getBoundingClientRect()
+    tip.style.left = clamp(r.left, 8, window.innerWidth - tip.offsetWidth - 8) + 'px'
+    tip.style.top = r.bottom + 8 + 'px'
+  }
+  const hideTip = () => { ref('tip').hidden = true }
+  root.addEventListener('mouseover', e => {
+    const b = e.target.closest('[data-tip]')
+    if (!b || (b.dataset.open && openPop === b.dataset.open)) return hideTip()   // (not over its own open strip)
+    showTip(b)
+  })
+  root.addEventListener('mouseout', e => { if (!e.relatedTarget?.closest?.('[data-tip]')) hideTip() })
   nameInput.addEventListener('change', () => change(() => { def.name = nameInput.value.replace(/[\u0000-\u001f]/g, '').slice(0, 32).trim() || 'Custom map' }))
   themeSelect.addEventListener('change', () => change(() => { def.theme = themeSelect.value }))
-  panel.addEventListener('change', e => {
+  details.addEventListener('change', e => {
     const el = e.target, o = piece(sel)
     if (!o || !el.dataset.prop) return
     const prop = el.dataset.prop
@@ -462,29 +554,47 @@ export function createEditor(canvas, view, hooks) {
     setStatus(problems.errors.length ? 'Saved. It can\'t be played until the red problems are fixed.' : 'Saved!')
   }
 
+  // Everything around the map, to match the map and what's going on.
   function updatePanel() {
-    for (const b of bar.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === tool)
+    for (const b of root.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === tool)
+    for (const g of EDITOR_GROUPS) {   // (a group shows the tool in use if it's one of its own)
+      const el = root.querySelector(`[data-group=${g.id}]`), btn = el.querySelector('.group-btn'), mine = g.tools.includes(tool)
+      const shows = mine ? tool : g.tools[0], gi = btn.querySelector('.gi')
+      if (gi.dataset.shows !== shows) { gi.dataset.shows = shows; gi.innerHTML = icon(shows) }
+      btn.classList.toggle('on', mine)
+      el.classList.toggle('open', openPop === g.id)
+    }
+    for (const b of root.querySelectorAll('[data-open]')) b.setAttribute('aria-expanded', openPop === b.dataset.open)
+    for (const el of root.querySelectorAll('[data-pop]')) el.hidden = openPop !== el.dataset.pop
     bar.querySelector('[data-ed=undo]').disabled = !undo.length
     bar.querySelector('[data-ed=redo]').disabled = !redo.length
-    bar.querySelector('[data-ed=save]').textContent = json() === savedJson ? 'Saved' : 'Save'
+    const saved = json() === savedJson, saveBtn = bar.querySelector('[data-ed=save]')
+    saveBtn.textContent = saved ? 'Saved' : 'Save'
+    saveBtn.classList.toggle('dirty', !saved)
     const exit = bar.querySelector('[data-ed=exit]')
     exit.textContent = exitArmed ? 'Discard changes' : 'Exit'
     exit.classList.toggle('danger', exitArmed)
+
+    // the map card
+    ref('name').textContent = def.name
     if (document.activeElement !== nameInput) nameInput.value = def.name
     themeSelect.value = def.theme
+    ref('spawn-count').textContent = `Spawns: ${def.spawns.length} (a map has ${MIN_SPAWNS} to ${MAP_LIMITS.spawns}; each map, players start at random ones)`
 
-    // the selected piece's properties (rebuilt only when the selection changes, so typing isn't interrupted)
-    const o = piece(sel)
-    const key = o ? `${sel.kind}:${sel.index}` : 'tool:' + tool
+    // the hint bar: how the tool works, or what you can do with what's selected
+    const o = piece(sel), t = EDITOR_TOOL[tool]
+    ref('hint-name').textContent = o ? PIECE_NAMES[sel.kind] : t.label
+    ref('hint-text').textContent = o ? 'Drag to move it, or its white handles to resize. Arrows nudge it (Shift: finer).'
+      : t.how + (tool === 'select' ? '' : ' Hold Shift for fine placement.')
+
+    // the selected piece's details (rebuilt only when the selection changes, so typing isn't interrupted)
+    details.hidden = !o
+    details.classList.toggle('folded', folded)
+    ref('fold').setAttribute('aria-label', folded ? 'Open' : 'Fold away')
+    const key = o ? `${sel.kind}:${sel.index}` : ''
     if (key !== selKey) {
       selKey = key
-      const props = ref('props')
-      if (!o) {
-        const t = EDITOR_TOOLS.find(t => t.id === tool)
-        ref('props-title').textContent = t.label + ' tool'
-        props.innerHTML = '<p class="hint"></p>'
-        props.firstChild.textContent = t.hint
-      } else {
+      if (o) {
         ref('props-title').textContent = PIECE_NAMES[sel.kind]
         let html = `<div class="nums">${PIECE_FIELDS[sel.kind].map(([prop, label]) =>
           `<label>${label}<input type="number" step="0.25" data-prop="${prop}"></label>`).join('')}</div>`
@@ -493,8 +603,7 @@ export function createEditor(canvas, view, hooks) {
           html += `<label class="field">Grows <select data-prop="only"><option value="">Any (see Pumpkins)</option>${
             SPAWNABLE_TYPES.map(k => `<option value="${k}">Only ${PUMPKIN_TYPES[k].name}</option>`).join('')}</select></label>`
         }
-        html += '<button data-ed="delete-piece" class="danger">Delete</button>'
-        props.innerHTML = html
+        ref('props').innerHTML = html
       }
     }
     if (o) {
@@ -506,18 +615,36 @@ export function createEditor(canvas, view, hooks) {
       }
     }
 
-    // checks
+    // the checks: a badge (ready / warnings / problems), opening the list (each with Show me)
+    const { errors, warnings } = problems
+    const badge = ref('badge'), level = errors.length ? 'err' : warnings.length ? 'warn' : 'ok'
+    const count = (n, what) => `${n} ${what}${n > 1 ? 's' : ''}`
+    const text = errors.length ? count(errors.length, 'problem') + (warnings.length ? ` · ${count(warnings.length, 'warning')}` : '')
+      : warnings.length ? count(warnings.length, 'warning') : 'Ready to play'
+    if (badge.dataset.text !== text) {
+      badge.dataset.text = text
+      badge.className = 'badge ' + level
+      badge.innerHTML = icon(level === 'ok' ? 'check' : 'warn', 16) + '<span></span>'
+      badge.lastChild.textContent = text
+    }
     const list = ref('problems')
     list.replaceChildren()
     const add = (p, cls) => {
-      const b = document.createElement(p.kind && p.index >= 0 && def[p.kind][p.index] ? 'button' : 'p')
-      b.className = 'problem ' + cls
-      b.textContent = p.msg
-      if (b.tagName === 'BUTTON') b.dataset.problem = `${p.kind}:${p.index}`
-      list.appendChild(b)
+      const row = document.createElement('div')
+      row.className = 'problem ' + cls
+      const msg = document.createElement('span')
+      msg.textContent = p.msg
+      row.appendChild(msg)
+      if (p.kind && p.index >= 0 && def[p.kind][p.index]) {
+        const b = document.createElement('button')
+        b.textContent = 'Show me'
+        b.dataset.problem = `${p.kind}:${p.index}`
+        row.appendChild(b)
+      }
+      list.appendChild(row)
     }
-    problems.errors.forEach(p => add(p, 'err'))
-    problems.warnings.forEach(p => add(p, 'warn'))
+    errors.forEach(p => add(p, 'err'))
+    warnings.forEach(p => add(p, 'warn'))
     if (!list.childElementCount) {
       const p = document.createElement('p')
       p.className = 'problem ok'
@@ -627,7 +754,7 @@ export function createEditor(canvas, view, hooks) {
       ctx.globalAlpha = 0.6
       drawPitchforks(ctx, { x: (x0 + x1) / 2, y: drag.y, w: Math.max(0.3, x1 - x0) }, X, Y, s)
       ctx.globalAlpha = 1
-    } else if (!drag && cursor && tool !== 'select') {
+    } else if (!drag && cursor && tool !== 'select' && !hover) {
       // where a click would put it
       const ghost = { w: 1.4, length: 2.6, ...(tool === 'cannon' && CANNON.defaults) }
       const kind = TOOL_KINDS[tool]
@@ -645,15 +772,6 @@ export function createEditor(canvas, view, hooks) {
         ctx.beginPath(); ctx.arc(X(snap(cursor.x, cursor.free)), Y(snap(cursor.y, cursor.free)), 4, 0, Math.PI * 2); ctx.fill()
       }
     }
-    // help + where the cursor is, along the bottom
-    ctx.font = font('text', 0.32 * s)
-    ctx.fillStyle = theme.muted
-    ctx.strokeStyle = skyColor(theme)
-    ctx.lineWidth = 3
-    ctx.lineJoin = 'round'
-    const outlined = (text, x, align) => { ctx.textAlign = align; ctx.strokeText(text, X(x), Y(0.35)); ctx.fillText(text, X(x), Y(0.35)) }
-    outlined('Snaps to a 0.25 m grid (hold Shift for fine placement) · 1–8, M, C, P, H tools · Ctrl+Z undo · Del delete · Esc deselect', 0.4, 'left')
-    if (cursor && cursor.x >= 0 && cursor.x <= W && cursor.y >= 0 && cursor.y <= H) outlined(`x ${cursor.x.toFixed(2)}  y ${cursor.y.toFixed(2)}`, W - 0.4, 'right')
   }
 
   // where a cannon's gourds go: a dotted line (stronger for the selected one)
@@ -676,7 +794,7 @@ export function createEditor(canvas, view, hooks) {
       fillSpawns(def)   // (at least four, so they can't go missing)
       while (def.spawns.length < MIN_SPAWNS) def.spawns.push({ x: 5 + 7 * def.spawns.length, y: 4 })
       savedJson = json()
-      tool = 'select'; sel = null; hover = null; drag = null; undo = []; redo = []; exitArmed = false; selKey = ''
+      tool = 'select'; sel = null; hover = null; drag = null; undo = []; redo = []; exitArmed = false; selKey = ''; openPop = null
       api.active = true
       root.classList.add('open')
       setStatus('')
@@ -686,13 +804,12 @@ export function createEditor(canvas, view, hooks) {
       api.active = false
       root.classList.remove('open')
       canvas.style.cursor = ''
+      canvas.style.background = ''
       delete MAPS[EDITOR_MAP_ID]
     },
-    // room the toolbar and panel take up (the map is fit into the rest)
+    // room the toolbar takes up (the map is fit into the rest; the cards float over it)
     insets() {
-      if (!api.active) return { top: 0, right: 0 }
-      panel.style.top = bar.offsetHeight + 'px'
-      return { top: bar.offsetHeight, right: panel.offsetWidth }
+      return { top: api.active ? bar.offsetHeight : 0, right: 0 }
     },
     // what render() draws: the map with its bales and ripe patches, no players
     snapshot() {

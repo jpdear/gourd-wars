@@ -10,19 +10,27 @@ import { SPAWN_ROOM } from '../../maps/mapData.js'
 import { distToSegment } from '../../util/math.js'
 
 export const EDITOR_MAP_ID = '__editor'   // (ids starting with __ stay out of the menus and rotation)
+// Each tool: key (its shortcut letter), how (one line for the hint bar), hint (the whole story, for its tooltip).
 export const EDITOR_TOOLS = [
-  { id: 'select', label: 'Select', key: '1', hint: 'Click a piece to select it. Drag it to move it, drag the white handles to resize. Delete removes it, Ctrl+D copies it, arrow keys nudge it.' },
-  { id: 'platform', label: 'Platform', key: '2', hint: 'Drag to draw a platform (or click for a small one).' },
-  { id: 'wall', label: 'Wall', key: '3', hint: 'Drag to draw a wall or a ceiling. Walls are solid like platforms, but have no grass and don\'t count as floors.' },
-  { id: 'spawn', label: 'Spawn', key: '4', hint: 'Click to add a spawn: it lands on the platform under the cursor. A map has 4 to 8, and each map players start at random ones.' },
-  { id: 'patch', label: 'Patch', key: '5', hint: 'Click to plant a pumpkin patch on a platform. Select it to make it grow just one kind of pumpkin.' },
-  { id: 'bale', label: 'Hay Bale', key: '6', hint: 'Click to place a hay bale. Bales stack on top of each other.' },
-  { id: 'spikes', label: 'Pitchforks', key: '7', hint: 'Drag along a platform to lay a row of pitchforks (they hurt and bounce you up).' },
-  { id: 'fire', label: 'Bonfire', key: '8', hint: 'Click to place a bonfire on a platform (burns, and hops you out).' },
-  { id: 'mover', label: 'Moving Platform', key: 'M', code: 'KeyM', hint: 'Drag to draw a moving platform where it starts. Then drag its see-through copy to where it goes: it slides back and forth between the two.' },
-  { id: 'cannon', label: 'Gourd Cannon', key: 'C', code: 'KeyC', hint: 'Click right next to a floor, wall or ceiling to mount a gourd cannon on it (it can\'t float). Drag its handle to aim it: further out fires faster. The dotted line is where its gourds go.' },
-  { id: 'plank', label: 'Plank', key: 'P', code: 'KeyP', hint: 'Drag to draw a plank (or click for a small one). Planks fall unless chains hold them up: use the Chain tool. One chain and it swings and tips; two or more and it\'s a hanging bridge.' },
-  { id: 'chain', label: 'Chain', key: 'H', code: 'KeyH', hint: 'Press on a plank where the chain should hold it, then drag up to where it hangs from and let go. Its hook snaps onto a platform or wall if one\'s close, or floats. Chains can be shot down, and players can grab them.' },
+  { id: 'select', label: 'Select', key: 'V', how: 'Click a piece to select it, then drag it to move it.', hint: 'Click a piece to select it. Drag it to move it, drag the white handles to resize. Delete removes it, Ctrl+D copies it, arrow keys nudge it.' },
+  { id: 'platform', label: 'Platform', key: 'P', how: 'Drag to draw a platform (or click for a small one).', hint: 'Drag to draw a platform (or click for a small one).' },
+  { id: 'wall', label: 'Wall', key: 'W', how: 'Drag to draw a wall or a ceiling.', hint: 'Drag to draw a wall or a ceiling. Walls are solid like platforms, but have no grass and don\'t count as floors.' },
+  { id: 'mover', label: 'Moving Platform', key: 'M', how: 'Drag where it starts, then drag its see-through copy to where it goes.', hint: 'Drag to draw a moving platform where it starts. Then drag its see-through copy to where it goes: it slides back and forth between the two.' },
+  { id: 'plank', label: 'Plank', key: 'K', how: 'Drag to draw a plank, then hang it up with the Chain tool.', hint: 'Drag to draw a plank (or click for a small one). Planks fall unless chains hold them up: use the Chain tool. One chain and it swings and tips; two or more and it\'s a hanging bridge.' },
+  { id: 'chain', label: 'Chain', key: 'L', how: 'Press on a plank, then drag up to where the chain hangs from.', hint: 'Press on a plank where the chain should hold it, then drag up to where it hangs from and let go. Its hook snaps onto a platform or wall if one\'s close, or floats. Chains can be shot down, and players can grab them.' },
+  { id: 'spikes', label: 'Pitchforks', key: 'F', how: 'Drag along a platform to lay a row of pitchforks.', hint: 'Drag along a platform to lay a row of pitchforks (they hurt and bounce you up).' },
+  { id: 'fire', label: 'Bonfire', key: 'B', how: 'Click a platform to place a bonfire.', hint: 'Click to place a bonfire on a platform (burns, and hops you out).' },
+  { id: 'cannon', label: 'Gourd Cannon', key: 'C', how: 'Click right next to a floor or wall, then drag its handle to aim.', hint: 'Click right next to a floor, wall or ceiling to mount a gourd cannon on it (it can\'t float). Drag its handle to aim it: further out fires faster. The dotted line is where its gourds go.' },
+  { id: 'spawn', label: 'Spawn', key: 'S', how: 'Click a platform to add a spawn (a map has 4 to 8).', hint: 'Click to add a spawn: it lands on the platform under the cursor. A map has 4 to 8, and each map players start at random ones.' },
+  { id: 'patch', label: 'Patch', key: 'G', how: 'Click a platform to plant a pumpkin patch.', hint: 'Click to plant a pumpkin patch on a platform. Select it to make it grow just one kind of pumpkin.' },
+  { id: 'bale', label: 'Hay Bale', key: 'H', how: 'Click to place a hay bale (they stack).', hint: 'Click to place a hay bale. Bales stack on top of each other.' },
+]
+export const EDITOR_TOOL = Object.fromEntries(EDITOR_TOOLS.map(t => [t.id, t]))
+// The toolbar's groups (Select sits on its own before them).
+export const EDITOR_GROUPS = [
+  { id: 'build', label: 'Build', tools: ['platform', 'wall', 'mover', 'plank', 'chain'] },
+  { id: 'hazards', label: 'Hazards', tools: ['spikes', 'fire', 'cannon'] },
+  { id: 'gameplay', label: 'Gameplay', tools: ['spawn', 'patch', 'bale'] },
 ]
 export const PIECE_NAMES = { movers: 'Moving platform', platforms: 'Platform', spawns: 'Spawn', patches: 'Patch', bales: 'Hay bale', spikes: 'Pitchforks', fires: 'Bonfire', cannons: 'Gourd cannon', planks: 'Plank', chains: 'Chain' }
 export const PIECE_KINDS = ['spawns', 'cannons', 'chains', 'patches', 'bales', 'fires', 'spikes', 'planks', 'movers', 'platforms']   // click order: top first

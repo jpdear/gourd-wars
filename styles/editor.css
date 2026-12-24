@@ -1,53 +1,117 @@
-/* The map editor: toolbar and side panel, in Pumpkin & Bark: bark bars,
-   flat 1 px bark-3 edges, compact rounded buttons with a ledge, Fredoka text. (Colors and fonts: tokens.css.) */
+/* The map editor, in Pumpkin & Bark (see editor.js for the layout): one bark bar along the top with icon
+   tools in groups, and small bark cards floating over the map (checks badge top right, hint bar bottom left,
+   the selected piece's details bottom right, the map card and the tooltips). Fredoka text, compact rounded
+   buttons with a ledge. (Colors and fonts: tokens.css.) */
 #editor { display: none; font: 500 13px var(--font-text); color: var(--paper); }
 #editor.open { display: block; }
+#editor [hidden] { display: none !important; }
+
+/* --- the top bar --- */
 #editor .bar {
-  position: fixed; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
-  padding: 6px 8px 8px; box-sizing: border-box; background: var(--bark); border-bottom: 1px solid var(--bark-3);
+  position: fixed; top: 0; left: 0; right: 0; z-index: 2; height: 56px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 12px; padding: 0 12px;
+  background: var(--bark); border-bottom: 1px solid var(--bark-3);
 }
-#editor .bar .gap { flex: 1; }
-#editor .bar .label { margin: 0 2px 0 6px; color: var(--muted-on-bark); }
+#editor .tools, #editor .actions { display: flex; align-items: center; gap: 6px; }
+#editor .title { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+#editor .sep { width: 1px; height: 26px; background: var(--bark-3); margin: 0 2px; }
 
 /* buttons: compact, with a ledge under them that they press down onto */
 #editor button {
-  box-sizing: border-box; padding: 5px 9px; border: 0; border-radius: 8px; cursor: pointer; font: inherit;
+  box-sizing: border-box; padding: 6px 12px; border: 0; border-radius: 10px; cursor: pointer; font: inherit;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   background: var(--bark-3); color: var(--paper); box-shadow: 0 2px 0 var(--ink-edge);
 }
 #editor button:hover:not(:disabled) { background: var(--bark-3-hover); }
 #editor button:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
-#editor button.on { background: var(--pumpkin); color: var(--ink); box-shadow: 0 2px 0 var(--pumpkin-edge); font-weight: 600; }
-#editor button.on:hover:not(:disabled) { background: var(--pumpkin-hover); }
-#editor button.primary { background: var(--pumpkin); color: var(--white); box-shadow: 0 2px 0 var(--pumpkin-edge); font-weight: 600; }
+#editor button:disabled { opacity: 0.4; cursor: default; }
+#editor button.primary { background: var(--pumpkin); color: var(--ink); box-shadow: 0 2px 0 var(--pumpkin-edge); font: 16px var(--font-display); letter-spacing: 0.03em; padding: 7px 14px 5px; }
 #editor button.primary:hover:not(:disabled) { background: var(--pumpkin-hover); }
+#editor button.exit { font: 16px var(--font-display); letter-spacing: 0.03em; padding: 7px 14px 5px; }
 #editor button.danger { background: var(--hit); color: var(--white); box-shadow: 0 2px 0 var(--hit-edge); }
 #editor button.danger:hover:not(:disabled) { background: var(--hit-hover); }
-#editor button:disabled { opacity: 0.4; cursor: default; }
+#editor button.danger-text { color: var(--problem-err-text); }
 
-/* the side panel */
-#editor .panel {
-  overflow-x: hidden; position: fixed; right: 0; bottom: 0; top: 44px; width: 250px; overflow-y: auto; box-sizing: border-box;
-  padding: 4px 12px 12px; background: var(--bark-2); border-left: 1px solid var(--bark-3);
+/* tools: icon buttons (the one in use orange) */
+#editor button.tool, #editor button.icon { width: 40px; height: 40px; padding: 0; background: transparent; box-shadow: none; }
+#editor button.icon { width: 36px; height: 36px; background: var(--bark-2); }
+#editor button.tool:hover:not(:disabled), #editor button.icon:hover:not(:disabled) { background: var(--bark-3); }
+#editor button.tool:active, #editor button.icon:active { transform: none; }
+#editor button.tool.on { background: var(--pumpkin); color: var(--ink); }
+#editor button.group-btn { width: auto; padding: 0 6px 0 8px; gap: 2px; }
+#editor button.group-btn .gi { display: flex; }
+#editor .group { position: relative; }
+#editor .group.open > .group-btn:not(.on) { background: var(--bark-3); }
+#editor .strip {
+  display: none; position: absolute; top: calc(100% + 8px); left: 0; gap: 4px; padding: 6px;
+  background: var(--bark); border-radius: 14px; box-shadow: 0 6px 0 rgba(22, 17, 13, 0.35);
 }
-#editor h3 { margin: 16px 0 6px; color: var(--pumpkin); font: 600 11px var(--font-text); text-transform: uppercase; letter-spacing: 0.06em; }
-#editor label { display: block; color: var(--muted-on-bark); }
+#editor .group.open .strip { display: flex; }
+#editor .strip button.tool { width: 44px; height: 44px; }
+
+/* the map's name (opens the map card) and Save / Saved */
+#editor button.map-name { background: transparent; box-shadow: none; font-weight: 600; font-size: 16px; padding: 6px 10px; min-width: 0; }
+#editor button.map-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#editor button.map-name[aria-expanded="true"] { background: var(--bark-3); }
+#editor button.save { background: transparent; box-shadow: none; color: var(--muted-on-bark); padding: 4px 8px; }
+#editor button.save.dirty { background: var(--bark-3); color: var(--paper); box-shadow: 0 2px 0 var(--ink-edge); }
+
+/* --- cards floating over the map --- */
+#editor .card { position: fixed; z-index: 3; box-sizing: border-box; background: var(--bark); border-radius: 16px; box-shadow: 0 6px 0 rgba(22, 17, 13, 0.3); }
+#editor .map-card { top: 64px; left: 50%; transform: translateX(-50%); width: 300px; padding: 12px 14px; }
+#editor .note { margin: 8px 0 0; color: var(--muted-on-bark); line-height: 1.4; }
+#editor label { display: block; color: var(--muted-on-bark); font-size: 12px; }
 #editor .field { margin: 6px 0; }
 #editor input, #editor select {
-  box-sizing: border-box; width: 100%; margin-top: 3px; padding: 5px 7px; border: 1px solid var(--bark-3); border-radius: 6px;
-  background: var(--bark); color: var(--paper); font: inherit; outline: none;
+  box-sizing: border-box; width: 100%; margin-top: 3px; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px;
+  background: var(--bark-3); color: var(--paper); font: 500 14px var(--font-text); outline: none;
 }
 #editor input:focus, #editor select:focus { border-color: var(--pumpkin); }
-#editor .nums { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-#editor .check { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
-#editor .check input { width: auto; margin: 0; accent-color: var(--pumpkin); }
-#editor .panel > div > button { width: 100%; margin-top: 8px; }
-#editor .hint { margin: 0; color: var(--muted-on-bark); line-height: 1.4; }
-#editor .status { min-height: 1.2em; margin: 6px 0 0; color: var(--panel-ok); }
-#editor .status.bad { color: var(--panel-bad); }
-#editor .problem { display: block; box-sizing: border-box; width: 100%; margin: 0 0 6px; padding: 5px 8px; border-radius: 6px; text-align: left; line-height: 1.35; box-shadow: none; }
+
+/* the tooltip: name, key, how it works */
+#editor .tip { position: fixed; z-index: 4; max-width: 260px; padding: 9px 12px; background: var(--paper); color: var(--ink); border-radius: 12px; box-shadow: 0 4px 0 rgba(22, 17, 13, 0.3); pointer-events: none; }
+#editor .tip-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
+#editor .tip kbd { font: 600 12px var(--font-text); background: var(--paper-2); border-radius: 6px; padding: 2px 7px; }
+#editor .tip p { margin: 4px 0 0; color: var(--muted); line-height: 1.35; font-size: 13px; }
+
+/* the checks: a badge top right, opening the list */
+#editor .checks { position: fixed; z-index: 3; top: 68px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; }
+#editor button.badge { border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 14px; }
+#editor button.badge.ok { background: var(--accent); color: #1d2b14; box-shadow: 0 2px 0 var(--accent-edge); }
+#editor button.badge.warn { background: #f5b83d; color: var(--ink); box-shadow: 0 2px 0 #b5841f; }
+#editor button.badge.err { background: var(--hit); color: var(--white); box-shadow: 0 2px 0 var(--hit-edge); }
+#editor .problems { position: static; margin-top: 8px; width: 320px; max-height: 50vh; overflow-y: auto; padding: 8px; }
+#editor .problem { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 7px 8px 7px 10px; border-radius: 10px; line-height: 1.35; }
+#editor .problem:last-child { margin-bottom: 0; }
+#editor .problem span { flex: 1; }
+#editor .problem button { padding: 4px 10px; font-size: 12px; }
 #editor .problem.err { background: var(--problem-err); color: var(--problem-err-text); }
 #editor .problem.warn { background: var(--problem-warn); color: var(--problem-warn-text); }
 #editor .problem.ok { background: var(--problem-ok); color: var(--problem-ok-text); }
-#editor button.problem.err:hover { background: var(--problem-err-hover); }
-#editor button.problem.warn:hover { background: var(--problem-warn-hover); }
-#editor button.problem:active { transform: none; }
+
+/* a message (saved, can't place that, ...): under the bar, in the middle */
+#editor .toast { position: fixed; z-index: 3; top: 68px; left: 50%; transform: translateX(-50%); margin: 0; padding: 8px 16px; border-radius: 999px; background: var(--bark); color: var(--panel-ok); box-shadow: 0 4px 0 rgba(22, 17, 13, 0.3); }
+#editor .toast.bad { color: var(--panel-bad); }
+#editor .toast:empty { display: none; }
+
+/* the hint bar: how the tool in use works (and where the cursor is) */
+#editor .hint-bar {
+  position: fixed; z-index: 2; left: 16px; bottom: 16px; max-width: calc(100vw - 520px); display: flex; align-items: center; gap: 10px;
+  padding: 9px 16px; border-radius: 999px; background: var(--bark); box-shadow: 0 4px 0 rgba(22, 17, 13, 0.3); font-size: 14px; pointer-events: none;
+}
+#editor .hint-bar b { color: var(--pumpkin); white-space: nowrap; }
+#editor .hint-bar .coords { color: var(--muted-on-bark); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#editor .hint-bar .coords:empty { display: none; }
+
+/* the selected piece's details, bottom right (folds down to its title row) */
+#editor .details { right: 16px; bottom: 16px; width: 440px; padding: 10px 12px 12px; }
+#editor .details-head { display: flex; align-items: center; gap: 6px; }
+#editor .details h3 { flex: 1; margin: 0; color: var(--pumpkin); font: 18px var(--font-display); letter-spacing: 0.03em; }
+#editor .details-head button:not(.icon) { padding: 5px 10px; }
+#editor .details .fold svg { transition: transform 0.15s; }
+#editor .details.folded .fold svg { transform: rotate(180deg); }
+#editor .details.folded [data-ref="props"] { display: none; }
+#editor .nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+#editor .check { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; }
+#editor .check input { width: auto; margin: 0; accent-color: var(--pumpkin); }
+@media (prefers-reduced-motion: reduce) { #editor .details .fold svg { transition: none; } }
