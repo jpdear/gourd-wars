@@ -1,13 +1,14 @@
 // Drawing what you could pick up with the harvest key (see game/pickups.js): a ring filling up around
 // whatever someone is pulling on, and your harvest key's name in a bubble over what you could pick
-// up from where you stand. (Where they are comes in the snapshot: [x, y, r] of the thing.)
+// up from where you stand (in a local game, everyone's: each with their own controller's name for it). (Where they are comes in the snapshot: [x, y, r] of the thing.)
 // Colors: ink on light maps and paper on dark ones, like the HUD's chips (st: see hudSurface in hud.js).
 
 import { snapPlayer } from '../game/snapshot.js'
 import { onLedge } from './hud.js'
 import { font } from './palette.js'
 
-export function drawPickupHints(ctx, snap, localIndex, harvestKey, st, X, Y, s) {
+// locals: who's playing on this screen ([{ slot, harvestKey }]: see render.js)
+export function drawPickupHints(ctx, snap, locals, st, X, Y, s) {
   ctx.strokeStyle = st.face
   ctx.lineWidth = 0.06 * s
   for (const p of snap.players) {
@@ -18,10 +19,14 @@ export function drawPickupHints(ctx, snap, localIndex, harvestKey, st, X, Y, s) 
     ctx.stroke()
   }
 
-  // (round for one letter, stretched to fit a longer name)
-  const me = snapPlayer(snap, localIndex)   // (none in the map editor, or before you've jumped in)
-  if (!me || me.dead || !me.pickup) return
-  const [x, y, r] = me.pickup
+  for (const { slot, harvestKey } of locals) {
+    const me = snapPlayer(snap, slot)   // (none in the map editor, or before you've jumped in)
+    if (me && !me.dead && me.pickup) drawBubble(ctx, me.pickup, harvestKey, st, X, Y, s)
+  }
+}
+
+// (round for one letter, stretched to fit a longer name)
+function drawBubble(ctx, [x, y, r], harvestKey, st, X, Y, s) {
   const bx = X(x), by = Y(y + r + 0.45), br = 0.24 * s
   ctx.font = font('display', (harvestKey.length > 1 ? 0.24 : 0.3) * s)
   const half = Math.max(0, ctx.measureText(harvestKey).width / 2 - br * 0.6)

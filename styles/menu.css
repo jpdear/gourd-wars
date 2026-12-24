@@ -183,3 +183,11 @@ html.pad-mode #menu .code-keys { display: flex; }
 /* on the controller: no cursor, and the menu ignores where the hidden mouse sits (no hover look on a button the ring isn't on) */
 html.pad-mode, html.pad-mode * { cursor: none !important; }
 html.pad-mode #menu { pointer-events: none; }
+
+/* the local game's lobby: a seat per color, filled in that color once a controller joins (see app/couch.js) */
+#menu .seats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+#menu .seat {
+  display: flex; align-items: center; justify-content: center; min-height: 64px; border-radius: 14px;
+  border: 3px dashed var(--paper-edge-edge); color: var(--muted); font: 600 15px/1.2 var(--font-text);
+}
+#menu .seat.on { border: none; background: var(--seat); color: var(--white); font: 400 22px/1 var(--font-display); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25); }

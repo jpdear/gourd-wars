@@ -6,7 +6,8 @@
 // keys. The left stick always moves (and crouches), the right stick always aims, Start always pauses, and
 // the menus always use the D-pad / A / B / LB / RB (see menuNav.js), whatever the binds.
 //
-// Browsers only show a controller once you've pressed a button on it.
+// readPad reads one controller; readPads reads several as one (any of them counts: solo play and the menus).
+// A local game reads each on its own (see seats.js). Browsers only show a controller once you've pressed a button on it.
 import { STORAGE_KEYS, loadJSON, saveJSON } from '../util/storage.js'
 
 // standard-layout button numbers
@@ -72,26 +73,40 @@ const MENU_BUTTONS = {
 const AIM_DEADZONE = 0.35   // the right stick has to be pushed this far (0..1) to aim (less: keep the last aim)
 const MOVE_DEADZONE = 0.2   // (left stick: less than this doesn't count as using the controller)
 
-// What the controllers are doing: { actions: { left, right, ... } (by binds), menu: { up, ..., confirm, back, ... },
+// What one controller is doing: { actions: { left, right, ... } (by binds), menu: { up, ..., confirm, back, ... },
 // aim: unit {x, y} (up is +) or null if the right stick is near the middle, start, pressed: the button numbers
-// held, style: how the controller labels its buttons ('xbox' / 'ps'), used (anything pressed or pushed) }.
-// pads: what navigator.getGamepads() gives (any of them may be null); they all count, so whichever you pick up works.
-export function readPads(pads, binds = padBinds) {
+// held, style: how it labels its buttons ('xbox' / 'ps'), used (anything pressed or pushed) }. A missing or
+// disconnected one reads as idle.
+export function readPad(pad, binds = padBinds) {
   const actions = Object.fromEntries(Object.keys(binds).map(a => [a, false]))
   const menu = Object.fromEntries(Object.keys(MENU_BUTTONS).map(a => [a, false]))
+  if (!pad || !pad.connected) return { actions, menu, aim: null, start: false, pressed: [], style: null, used: false }
   const pressed = new Set()
-  let aim = null, used = false, style = null
-  for (const pad of pads) {
-    if (!pad || !pad.connected) continue
-    style = style || styleOf(pad)
-    pad.buttons.forEach((b, i) => { if (b.pressed) pressed.add(i) })
-    const down = i => pressed.has(i)
-    const [lx = 0, ly = 0, rx = 0, ry = 0] = pad.axes
-    for (const action in binds) if (down(binds[action]) || STICK[action]?.(lx, ly)) actions[action] = true
-    for (const [name, { buttons, stick }] of Object.entries(MENU_BUTTONS)) if (buttons.some(down) || stick?.(lx, ly)) menu[name] = true
-    const r = Math.hypot(rx, ry)
-    if (r > AIM_DEADZONE && !aim) aim = { x: rx / r, y: -ry / r }
-    if (aim || Math.hypot(lx, ly) > MOVE_DEADZONE || pressed.size) used = true
+  pad.buttons.forEach((b, i) => { if (b.pressed) pressed.add(i) })
+  const down = i => pressed.has(i)
+  const [lx = 0, ly = 0, rx = 0, ry = 0] = pad.axes
+  for (const action in binds) if (down(binds[action]) || STICK[action]?.(lx, ly)) actions[action] = true
+  for (const [name, { buttons, stick }] of Object.entries(MENU_BUTTONS)) if (buttons.some(down) || stick?.(lx, ly)) menu[name] = true
+  const r = Math.hypot(rx, ry)
+  const aim = r > AIM_DEADZONE ? { x: rx / r, y: -ry / r } : null
+  const used = !!aim || Math.hypot(lx, ly) > MOVE_DEADZONE || pressed.size > 0
+  return { actions, menu, aim, start: pressed.has(START), pressed: [...pressed], style: styleOf(pad), used }
+}
+
+// Several controllers read as one (the same shape as readPad): any of them pressing something counts,
+// so whichever you pick up works. pads: what navigator.getGamepads() gives (any of them may be null).
+export function readPads(pads, binds = padBinds) {
+  const all = [...pads].map(p => readPad(p, binds))
+  const one = readPad(null, binds)
+  const pressed = new Set()
+  for (const r of all) {
+    for (const k in one.actions) one.actions[k] ||= r.actions[k]
+    for (const k in one.menu) one.menu[k] ||= r.menu[k]
+    for (const b of r.pressed) pressed.add(b)
+    one.aim ||= r.aim
+    one.start ||= r.start
+    one.used ||= r.used
+    one.style ||= r.style
   }
-  return { actions, menu, aim, start: pressed.has(START), pressed: [...pressed], style: style || 'xbox', used }
+  return { ...one, pressed: [...pressed], style: one.style || 'xbox' }
 }

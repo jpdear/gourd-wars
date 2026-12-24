@@ -1,8 +1,8 @@
 // What the menu buttons do (ui/menu.js reports each click as an action name), and the menus
 // whose contents depend on what's going on: the Esc menu, Match Settings and Settings.
 //
-// Match Settings is one screen shown in three contexts (MATCH_CONTEXTS): Host Setup and Practice Setup
-// (from the Play screen, before the game starts) and in game (from the Esc menu or the host's lobby).
+// Match Settings is one screen shown in four contexts (MATCH_CONTEXTS): Host Setup, Local Game and Practice
+// Setup (from the Play screen, before the game starts) and in game (from the Esc menu or a lobby).
 // Settings (your own: gameplay toggles, keybinds) opens from the main menu or the Esc menu.
 import { resetRound } from '../game/game.js'
 import { startMatch } from '../game/match.js'
@@ -11,7 +11,8 @@ import { GAME_URL, GAME_VERSION } from '../version.js'
 import {
   copyExportCode, duplicateBuiltin, importMapCode, myMapAction, newMap, openEditor, playtestId, showMyMaps,
 } from './customMaps.js'
-import { describeSession, friendCount, hostCode, joinGame, leaveSession, mode, playingAlone, startHosting } from './session.js'
+import { describeSession, hostCode, joinGame, leaveSession, mode, playingAlone, startCouch, startHosting } from './session.js'
+import { askToLeave, startCouchMatch } from './couch.js'
 import { captureBind, capturePadBind, padStyle, stopCapture } from './controls.js'
 import { padBinds, resetPadBinds, setPadBind } from './gamepad.js'
 import { highlightAct } from './menuNav.js'
@@ -50,6 +51,10 @@ const ACTIONS = {
   'play-back': () => { app.menu.show('main'); app.menu.setText('main-status', '') },
   'host-setup': () => openMatchSettings('host-setup'),
   'practice-setup': () => openMatchSettings('practice-setup'),
+  'couch-setup': () => openMatchSettings('couch-setup'),
+  'couch-start': () => startCouchMatch(),
+  'couch-back': () => { leaveSession(); app.menu.show('play') },
+  'couch-leave': () => askToLeave(),   // (who's leaving: see couch.js)
   'show-join': () => {
     app.menu.show('join')
     app.menu.setText('join-status', '')
@@ -90,7 +95,7 @@ const ACTIONS = {
   'dummies-down': () => changeDummies(dummyCount - 1),
   'dummies-up': () => changeDummies(dummyCount + 1),
   restart: () => {
-    if (mode !== 'host' || !friendCount()) return
+    if (!runsMatch() || !app.game.match) return
     startMatch(app.game, matchSettings)
     app.menu.hide()
   },
@@ -171,12 +176,18 @@ export function onMenuAction(act) {
   else if (import.meta.env.DEV) console.warn(`No menu action called "${name}" (data-act="${act}")`)
 }
 
+// The pause menu's line about what's going on, again (if it's up): something changed (the local game's controllers).
+export function refreshPauseInfo() {
+  if (app.menu.open && app.menu.screen === 'paused') app.menu.setText('paused-info', describeSession())
+}
+
 export function openPauseMenu() {
   const { menu } = app
   menu.show('paused')
   menu.setText('paused-info', describeSession())
   menu.setText('exit-label', playtestId ? 'Exit to Editor' : 'Exit')
   menu.setShown('match-menu', mode !== 'guest')   // (a guest plays by the host's match settings)
+  menu.setShown('couch-leave', mode === 'couch')
 }
 
 // Match Settings' contexts: its title, whether it's out of the game (the title art behind it, not the
@@ -186,6 +197,12 @@ const MATCH_CONTEXTS = {
   'host-setup': {
     title: 'Host Game', solid: true, primary: 'Open Lobby',
     go: () => startHosting(),
+    back: () => app.menu.show('play'),
+    shown: () => ['match-length', 'rotation', 'host-settings', 'match-back'],
+  },
+  'couch-setup': {
+    title: 'Local Game', solid: true, primary: 'Open Lobby',
+    go: () => startCouch(),
     back: () => app.menu.show('play'),
     shown: () => ['match-length', 'rotation', 'host-settings', 'match-back'],
   },
@@ -201,12 +218,14 @@ const MATCH_CONTEXTS = {
     go: () => closeMatchSettings(),
     back: () => (matchReturnTo === 'paused' ? openPauseMenu() : app.menu.show(matchReturnTo)),
     shown: () => [
-      mode === 'host' && 'match-length', mode === 'host' && 'rotation',
+      runsMatch() && 'match-length', runsMatch() && 'rotation',
       playingAlone() && !playtestId && 'practice-map', playingAlone() && !playtestId && 'dummies',
-      mode !== 'guest' && 'host-settings', mode === 'host' && friendCount() > 0 && 'restart',
+      mode !== 'guest' && 'host-settings', runsMatch() && !!app.game.match && 'restart',
     ],
   },
 }
+// hosting or a local game: there are match rules to set (and once it's started, a match to restart)
+const runsMatch = () => mode === 'host' || mode === 'couch'
 const MATCH_PARTS = ['match-length', 'rotation', 'practice-map', 'dummies', 'host-settings', 'restart', 'match-back']
 
 function openMatchSettings(context) {

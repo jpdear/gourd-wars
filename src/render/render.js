@@ -1,10 +1,12 @@
 // RENDER
 // Draws one frame from a snapshot (snap can be null while the guest waits for the first one).
 //   ui: { debug, fps, localIndex, hud (center text outside a match), debugLines,
-//         game (host only, for debug rays), message, aim (where the mouse points, for the aim line),
+//         locals (who's playing on this screen: [{ slot, aim, harvestKey }]: you, or in a local game everyone;
+//           each gets a sight and a harvest bubble),
+//         game (host only, for debug rays), message, aim (where the mouse points),
 //         overlay (map editor: draws its markers instead of the HUD),
 //         crosshair (the mouse is locked to the game: draw where it points),
-//         damageNumbers (show them: the player's setting), harvestKey (its name, for the harvest bubble) }
+//         damageNumbers (show them: the player's setting) }
 // Every color and font the drawing uses is in palette.js (plus each map's theme and each pumpkin type's own).
 // The player's graphics settings (shake, reduced motion, ...) are read from gfx.js.
 
@@ -75,7 +77,7 @@ export function render(ctx, view, snap, effects, ui) {
     if (snap.goo) drawCoats(ctx, snap, snap.goo, drawGoo, X, Y, s)   // (a Sticky Bomb's sticky floor)
     for (const bale of snap.bales) drawBale(ctx, bale, X, Y, s, shade)
     drawPatches(ctx, snap, X, Y, s, shade)
-    drawPickupHints(ctx, snap, ui.localIndex, ui.harvestKey, ui.surface, X, Y, s)
+    drawPickupHints(ctx, snap, ui.locals, ui.surface, X, Y, s)
     for (const st of snap.strikes) drawAirstrikeTarget(ctx, st.x, st.y, st.t, st.r, X, Y, s)   // (under the airdrop)
     for (const t of snap.traps) if (!t.bite) drawTrap(ctx, t, X, Y, s, shade)   // (on the floor: under whoever steps on it)
     for (const st of snap.stickies || []) if (!st.onPlayer) drawSticky(ctx, st, X, Y, s, shade)   // (stuck to the level or a bale)
@@ -88,8 +90,10 @@ export function render(ctx, view, snap, effects, ui) {
     for (const st of snap.stickies || []) if (st.onPlayer) drawSticky(ctx, st, X, Y, s, shade)   // (stuck on someone)
     for (const p of snap.players) if (p.lockedOn && !p.dead) drawLockOn(ctx, X(p.parts[0][0]), Y(p.parts[0][1]), s)
     for (const h of snap.holes) drawBlackHole(ctx, h.x, h.y, h.r, X, Y, s)   // (over whatever it's swallowing)
-    const me = !tr && ui.aim && snapPlayer(snap, ui.localIndex)
-    if (me && snap.sights && !me.dead && !me.stunned && !me.frozen) drawSight(ctx, me, ui.aim, map, snap, X, Y, s)   // (if there's something to throw)
+    for (const { slot, aim } of tr || !snap.sights ? [] : ui.locals) {   // (each player here: if there's something to throw)
+      const me = aim && snapPlayer(snap, slot)
+      if (me && !me.dead && !me.stunned && !me.frozen) drawSight(ctx, me, aim, map, snap, X, Y, s)
+    }
   }
   if (snap && snap.fire) drawCoats(ctx, snap, snap.fire, (c, zs, x, y, sc) => drawFirePatches(c, zs, x, y, sc, Date.now() / 1000), X, Y, s)   // (a Fire Gourd's fire patches: in front of players too)
   for (const f of map.fires) drawBonfire(ctx, f, X, Y, s, true)   // flames in front of players

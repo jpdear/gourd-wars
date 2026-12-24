@@ -11,14 +11,17 @@
 // A controller works too (see gamepad.js): its buttons count along with your keys, Start pauses, and
 // the right stick aims (twin-stick: the way you push it, from your player; let go and the aim stays).
 // Whichever you touched last, mouse or controller, is what aims. In the menus it gets you around
-// (see menuNav.js).
+// (see menuNav.js). Every controller counts as yours, except in a local game (see couch.js): there each
+// controller plays its own player, and only the players' controllers get around the menus.
 import { CONFIG } from '../config.js'
 import { emptyInput } from '../game/input.js'
 import { snapPlayer } from '../game/snapshot.js'
+import { couchMenuPads, takeCouchInputs, updateCouch } from './couch.js'
 import { PAD_RESERVED, readPads } from './gamepad.js'
 import { updateMenuNav } from './menuNav.js'
 import { RESERVED_KEYS, binds } from './keybinds.js'
 import { closeListSettings, closeMatchSettings, closeSettings, onMenuAction, openPauseMenu } from './menus.js'
+import { mode } from './session.js'
 import { prefs } from './settings.js'
 import { app, showMessage } from './state.js'
 
@@ -77,6 +80,7 @@ export const padStyle = () => pad.style
 const ESC_FROM = {
   paused: () => app.menu.hide(),
   play: () => onMenuAction('play-back'),
+  couch: () => onMenuAction('couch-back'),
   join: () => onMenuAction('leave'),
   feedback: () => onMenuAction('feedback-back'),
   maps: () => onMenuAction('maps-back'),        // (the Map Editor's list: back to the main menu)
@@ -90,12 +94,16 @@ const ESC_FROM = {
 const backOut = () => { if (ESC_FROM[app.menu.screen]) ESC_FROM[app.menu.screen]() }
 
 // B in a menu: like Esc, but on these screens it does this first (true: that was it)
-const PAD_BACK_FIRST = { join: () => app.menu.deleteJoinCode() }   // (a character off the code; once it's empty, Back)
+const PAD_BACK_FIRST = {
+  join: () => app.menu.deleteJoinCode(),   // (a character off the code; once it's empty, Back)
+  couch: () => true,   // (the lobby: B gets that player up, see couch.js)
+}
 const padBack = () => PAD_BACK_FIRST[app.menu.screen]?.() || backOut()
 
 // Start in a menu, by screen (on the rest: nothing)
 const START_IN = {
   paused: () => app.menu.hide(),
+  couch: () => onMenuAction('couch-start'),
   join: () => onMenuAction('connect'),
 }
 
@@ -194,10 +202,18 @@ export function setupControls() {
 
 // Each frame: read the controller. Start opens the pause menu (or closes it); in a menu, it gets you
 // around (B, while waiting for a key to bind: cancel, like Esc; waiting for a controller button: that's it).
+// Then a local game gets its turn (after the menus: the A that pressed Open Lobby joins).
 export function updateGamepad() {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()] : []
+  updatePad(pads)
+  updateCouch(pads, mode === 'couch')
+}
+
+function updatePad(pads) {
   const { menu, editor } = app
   const was = pad
-  pad = readPads(navigator.getGamepads ? navigator.getGamepads() : [])
+  pad = readPads(mode === 'couch' ? couchMenuPads(pads) : pads)
+  if (mode === 'couch' && readPads(pads).used) usingPad = true   // (a spare controller still shows the highlight)
   for (const action of ignored) if (!pad.actions[action]) ignored.delete(action)
   for (const action in pad.actions) {
     if (pad.actions[action] && (menu.open || editor.active)) ignored.add(action)
@@ -241,6 +257,14 @@ export function aimPoint() {
   if (usingPad && padAim) return lastAim   // (dead, or waiting to join in: keep aiming where you were)
   const { view } = app
   return (lastAim = { x: (mouse.x - view.ox) / view.s, y: CONFIG.view.h - (mouse.y - view.oy) / view.s })
+}
+
+// The input of everyone playing on this computer for one physics step, by slot: yours, or in a local game
+// each controller's player's.
+export function takeInputs() {
+  if (mode !== 'couch') return [takeInput()]
+  takeInput()   // (the keyboard's taps: used up, unused)
+  return takeCouchInputs()
 }
 
 // Your input for one physics step. Keys tapped since the last step count as pressed, and are used

@@ -31,6 +31,7 @@
     <div class="screen" data-screen="play" data-title="Play">
       <button class="primary" data-act="host-setup">Host Game</button>
       <button data-act="show-join">Join Game</button>
+      <button data-act="couch-setup">Local Game</button>
       <button data-act="practice-setup">Practice</button>
       <button class="quiet" data-act="play-back">Back</button>
     </div>
@@ -42,6 +43,15 @@
       <button data-act="show-match">Match Settings</button>
       <button class="primary" data-act="resume" data-text="wait-play">Play vs Dummies While Waiting</button>
       <button class="quiet" data-act="leave">Back</button>
+    </div>
+    <!-- the local game's lobby: one seat per color, filled as controllers press A (see app/couch.js) -->
+    <div class="screen" data-screen="couch" data-title="Local Game">
+      <p class="label">Press A on each controller to join</p>
+      <div class="seats"></div>
+      <p class="status" data-text="couch-status"></p>
+      <button class="primary" data-act="couch-start">Start</button>
+      <button data-act="show-match">Match Settings</button>
+      <button class="quiet" data-act="couch-back">Back</button>
     </div>
     <div class="screen" data-screen="join" data-title="Join Game">
       <p class="label">Enter join code</p>
@@ -58,6 +68,7 @@
       <button class="primary" data-act="resume">Resume</button>
       <button data-act="show-settings">Settings</button>
       <button data-act="show-match" data-show="match-menu">Match Settings</button>
+      <button class="hidden" data-act="couch-leave" data-show="couch-leave">Leave Game</button>
       <button data-act="exit" data-text="exit-label">Exit</button>
     </div>
     <!-- Match Settings: before hosting or practice (their setup screens) and during a game; only the parts that

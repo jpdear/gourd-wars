@@ -8,6 +8,8 @@ import { BIND_ACTIONS, keyName } from '../app/keybinds.js'
 import { padButtonName } from '../app/gamepad.js'
 import { CATEGORIES, LIMITS } from '../app/feedback.js'
 import { GRAPHICS, canFullscreen } from '../app/graphics.js'
+import { MAX_PLAYERS } from '../config.js'
+import { playerColor, playerName } from '../render/gfx.js'
 import { BUILTIN_MAP_IDS, MAPS, mapIds } from '../maps/builtin.js'
 import { CODE_ALPHABET, CODE_LENGTH } from '../net/protocol.js'
 import { GAME_VERSION } from '../version.js'
@@ -78,7 +80,7 @@ export function createMenu(onAction) {
   messageInput.addEventListener('input', showCount)
   // out of the game: the title art behind the card instead of the arena (screens that can be either,
   // like Settings, are told which by whoever opens them)
-  const SOLID_SCREENS = ['main', 'play', 'join', 'feedback', 'maps', 'import', 'export']
+  const SOLID_SCREENS = ['main', 'play', 'couch', 'join', 'feedback', 'maps', 'import', 'export']
   codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') onAction('connect') })
   return {
     get open() { return root.classList.contains('open') },
@@ -118,6 +120,15 @@ export function createMenu(onAction) {
     // the Feedback screen: what's typed in it, the picked category, and emptying it after a send
     // (system: whether they ticked Send System Information)
     get feedback() { return { message: messageInput.value, name: nameInput.value, email: emailInput.value, system: systemInput.checked } },
+    // The local game's lobby: a seat per color (filled in its color, or waiting), and whether enough have joined.
+    showCouchSeats(slots, min) {
+      const seats = root.querySelector('.seats')
+      const html = [...Array(MAX_PLAYERS).keys()].map(k => slots.includes(k)
+        ? `<div class="seat on" style="--seat:${playerColor(k)}">${playerName(k)}</div>`
+        : '<div class="seat">Press A</div>').join('')
+      if (seats.innerHTML !== html) seats.innerHTML = html
+      this.setText('couch-status', slots.length < min ? `Waiting for players (${min} or more)` : `${slots.length} players ready!`)
+    },
     showFeedbackCategory(cat) {
       for (const b of root.querySelectorAll('[data-act^="feedback-cat:"]')) b.classList.toggle('on', b.dataset.act === 'feedback-cat:' + cat)
     },

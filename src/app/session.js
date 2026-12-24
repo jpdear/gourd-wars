@@ -1,5 +1,6 @@
-// Playing alone or online: practice, hosting (friends join with a code) or joining a friend's
-// game. Only the host runs the game; a guest sends its input and draws the host's snapshots.
+// Playing alone, together or online: practice, a local game (several controllers on this computer: see
+// couch.js), hosting (friends join with a code) or joining a friend's game. Only the host runs the game; a
+// guest sends its input and draws the host's snapshots.
 // Everything about which of these we're doing is in here: each frame the app just calls
 // advanceSession() for what to draw, and sessionStatus() for what to say about it.
 import { Peer } from 'peerjs'
@@ -15,11 +16,12 @@ import { registerMap, sanitizeMap, unregisterMap } from '../maps/mapData.js'
 import { GuestLink, HostLink } from '../net/links.js'
 import { NET, describePeerError, makeCode } from '../net/protocol.js'
 import { GAME_VERSION, compareVersions } from '../version.js'
+import { clearCouch, describeCouch, showCouchLobby } from './couch.js'
 import { customMaps, endPlaytest, playtestId } from './customMaps.js'
 import { dummyCount, matchSettings, practiceMap } from './settings.js'
 import { app, now, showMessage } from './state.js'
 
-export let mode = 'practice'      // 'practice' | 'host' | 'guest'
+export let mode = 'practice'      // 'practice' | 'couch' | 'host' | 'guest'
 export let hostCode = null
 let link = null                   // guest: the GuestLink while connected
 const links = new Map()           // host: slot → HostLink, one per friend
@@ -38,8 +40,9 @@ export const localGame = () => (mode === 'guest' ? null : app.game)
 // Run the session for `elapsed` seconds of real time and return the snapshot to draw (null while a
 // guest waits for the first one). Practice and the host run the physics in fixed steps (with your
 // friends' input, and sending them snapshots); a guest sends its input and blends the host's snapshots.
-//   local: this computer's side: takeInput() → your input for one step; show(events) → put on screen
-//   what just happened (splats, KOs...)
+//   local: this computer's side: takeInputs() → the input for one step of everyone playing here, by slot
+//   (you; in a local game, each controller's player); takeInput() → yours (a guest's); show(events) → put
+//   on screen what just happened (splats, KOs...)
 export function advanceSession(elapsed, local) {
   const { game } = app
   acc += elapsed
@@ -54,7 +57,7 @@ export function advanceSession(elapsed, local) {
     snap = out.snap
   } else {
     while (acc >= CONFIG.dt) {
-      const inputs = [local.takeInput()]   // by slot: you, your friends, the dummies
+      const inputs = local.takeInputs()   // by slot: you (or the couch's players), your friends, the dummies
       for (const [slot, l] of links) inputs[slot] = l.takeInput()
       for (const p of game.players) if (p.isDummy) inputs[p.index] = dummyInput(game, p)
       stepGame(game, inputs)
@@ -89,7 +92,7 @@ export function sessionStatus(snap, localIndex) {
   const pings = [link, ...links.values()].filter(l => l && l.ping !== null).map(l => l.ping)
   const pingText = pings.length ? ` · ping ${Math.round(Math.max(...pings) * 1000)} ms` : ''
   const myColor = playerName(localIndex)
-  const hud = mode === 'host' && !links.size ? `Waiting for friends · code ${hostCode || '…'}` : playtestId ? 'Play test' : 'Practice'
+  const hud = mode === 'host' && !links.size ? `Waiting for friends · code ${hostCode || '…'}` : mode === 'couch' ? 'Local Game' : playtestId ? 'Play test' : 'Practice'
   let wait = ''
   if (mode === 'guest' && !snap) wait = 'Waiting for the host…'
   else if (mode === 'guest' && localIndex > 0 && !snapPlayer(snap, localIndex)) wait = `You'll jump in next round as ${myColor}!`
@@ -99,6 +102,7 @@ export function sessionStatus(snap, localIndex) {
 // One line about what's going on, for the Esc menu.
 export function describeSession() {
   const { snap, ui } = app
+  if (mode === 'couch') return describeCouch()
   if (mode === 'guest') return `Playing online as ${playerName(ui.localIndex)}.${snap && snap.match ? ` Match: ${describeSettings(snap.match)}.` : ''}${snap ? ` Map: ${mapDef(snap.map).name}.` : ''}`
   if (mode === 'host') return links.size ? `Hosting as Blue with ${friendNames()} (code ${hostCode}).` : `Hosting with code ${hostCode || '…'}. Waiting for friends.`
   if (playtestId) return `Play testing "${mapDef(playtestId).name}".`
@@ -130,12 +134,24 @@ export function leaveSession() {
   peer = null
   hostCode = null
   mode = 'practice'
+  clearCouch()
   game.match = null
   game.mapChoice = practiceMap
   app.ui.localIndex = 0
   for (const p of [...game.players]) if (p.index !== 0) removePlayer(game, p.index)
+  addPlayer(game, 0)   // (back, if the local game had nobody in Blue)
   setDummies(game, dummyCount)
   app.tuning.setEnabled(true)
+}
+
+// The local game's lobby: nobody's joined yet (see couch.js), the game waits behind it with no dummies.
+export function startCouch() {
+  leaveSession()
+  mode = 'couch'
+  setDummies(app.game, 0)
+  resetRound(app.game)
+  app.menu.show('couch')
+  showCouchLobby()
 }
 
 export function startHosting() {

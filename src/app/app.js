@@ -7,12 +7,13 @@ import { render } from '../render/render.js'
 import { createMenu } from '../ui/menu.js'
 import { createTuningPanel } from '../ui/tuning.js'
 import { lerp } from '../util/math.js'
-import { aimPoint, mouseLocked, padStyle, setupControls, takeInput, updateGamepad, updateMouseLock, usingController } from './controls.js'
+import { aimPoint, mouseLocked, padStyle, setupControls, takeInput, takeInputs, updateGamepad, updateMouseLock, usingController } from './controls.js'
+import { couchViews } from './couch.js'
 import { loadPadBinds, padBinds, padButtonName } from './gamepad.js'
 import { createMapEditor, loadMyMaps } from './customMaps.js'
 import { binds, keyName, loadBinds } from './keybinds.js'
 import { onMenuAction } from './menus.js'
-import { advanceSession, holdStill, localGame, sessionStatus } from './session.js'
+import { advanceSession, holdStill, localGame, mode, sessionStatus } from './session.js'
 import { graphics, loadGraphics } from './graphics.js'
 import { changeDummies, dummyCount, loadSettings, prefs, showSettings } from './settings.js'
 import { app, now } from './state.js'
@@ -55,9 +56,10 @@ export function boot() {
 // --- main loop ---
 let last = performance.now()
 
-// this computer's side of the session: your input, and showing what happened
+// this computer's side of the session: the input of whoever's playing here, and showing what happened
 const local = {
   takeInput,
+  takeInputs,
   show: events => { for (const ev of events) spawnEffect(app.effects, ev) },
 }
 
@@ -71,9 +73,11 @@ function update(ms) {
   ui.aim = aimPoint()   // (for the aim line)
   updateMouseLock()
   document.documentElement.classList.toggle('pad-mode', usingController())   // (hides the cursor: see menu.css)
-  ui.crosshair = mouseLocked() && !usingController()   // (the real cursor is hidden while it's locked; a controller aims with the sight alone)
+  ui.crosshair = mouseLocked() && !usingController() && mode !== 'couch'   // (the real cursor is hidden while it's locked; a controller aims with the sight alone)
   ui.damageNumbers = prefs.damageNumbers
-  ui.harvestKey = usingController() ? padButtonName(padBinds.harvest, padStyle(), true) : keyName(binds.harvest, true)   // (for the bubble over a patch you could pick)
+  const harvestKey = usingController() ? padButtonName(padBinds.harvest, padStyle(), true) : keyName(binds.harvest, true)   // (for the bubble over a patch you could pick)
+  // who's playing on this screen: you, or in a local game everyone (each with their own sight and harvest bubble)
+  ui.locals = mode === 'couch' ? couchViews() : [{ slot: ui.localIndex, aim: ui.aim, harvestKey }]
   if (editor.active) {   // the game holds still while you edit
     holdStill()
     app.snap = editor.snapshot()

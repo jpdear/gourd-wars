@@ -42,7 +42,8 @@ export function drawHud(ctx, snap, ui, X, Y, s) {
     ctx.font = font('text', 0.3 * s, 600)
     ctx.fillStyle = playerColor(p.slot, p.color)
     ctx.textAlign = 'left'
-    ctx.fillText(`${playerName(p.slot)}${p.slot === ui.localIndex ? ' (you)' : ''} ${p.health}`, X(x0), Y(y0 + barH + 0.14))
+    const you = ui.locals.length === 1 && p.slot === ui.locals[0].slot   // (not in a local game: everyone's here)
+    ctx.fillText(`${playerName(p.slot)}${you ? ' (you)' : ''} ${p.health}`, X(x0), Y(y0 + barH + 0.14))
     ctx.fillStyle = UI.healthTrack
     ctx.fillRect(X(x0), Y(y0 + barH), barW * s, barH * s)
     ctx.fillStyle = playerColor(p.slot, p.color)
