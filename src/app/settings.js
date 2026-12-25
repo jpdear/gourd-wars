@@ -40,7 +40,7 @@ export function loadSettings(game) {
 
   Object.assign(matchSettings, defaultMatchSettings(), loadJSON(STORAGE_KEYS.match) || {})
   if (!MATCH_MODES.includes(matchSettings.mode)) matchSettings.mode = 'rounds'
-  matchSettings.shuffle = matchSettings.shuffle !== false
+  matchSettings.shuffle = matchSettings.shuffle === true   // (off unless the host turned it on: maps go theme by theme)
   matchSettings.sights = matchSettings.sights === true
   game.sights = matchSettings.sights
   delete matchSettings.crows   // (crows were removed: settings saved before then still have it)

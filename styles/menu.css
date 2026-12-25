@@ -49,18 +49,38 @@
 #menu .label.note { font-size: 13px; }
 #menu .match-settings { display: flex; flex-direction: column; gap: 6px; }
 #menu .seg { display: flex; gap: 4px; }
-#menu .seg button, #menu .map-grid button, #menu .pk-on { --edge: var(--paper-edge-edge); background: var(--paper-edge); color: var(--ink); }
-#menu .seg button:hover, #menu .map-grid button:hover, #menu .pk-on:hover { background: var(--paper-edge-hover); }
-#menu .seg button.on, #menu .map-grid button.on { --edge: var(--ink-edge); background: var(--ink); color: var(--paper); }
-#menu .seg button.on:hover, #menu .map-grid button.on:hover { background: var(--ink-hover); }
+#menu .seg button, #menu .pk-on { --edge: var(--paper-edge-edge); background: var(--paper-edge); color: var(--ink); }
+#menu .seg button:hover, #menu .pk-on:hover { background: var(--paper-edge-hover); }
+#menu .seg button.on { --edge: var(--ink-edge); background: var(--ink); color: var(--paper); }
+#menu .seg button.on:hover { background: var(--ink-hover); }
 #menu .seg button { flex: 1; padding: 9px 4px 6px; font-size: 14px; }
 #menu .stepper { display: flex; align-items: center; justify-content: center; gap: 12px; }
 #menu .stepper button { width: 36px; height: 36px; padding: 0; font: 600 20px/1 var(--font-text); }
 #menu .stepper span { min-width: 90px; font: 400 18px/1 var(--font-display); letter-spacing: 0.04em; }
 #menu .hidden { display: none !important; }
 #menu .map-select, #menu .map-rotation { display: flex; flex-direction: column; gap: 6px; }
-#menu .map-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 6px; }
-#menu .map-grid button { padding: 9px 4px 6px; font-size: 14px; }
+/* the map pickers: a row per theme (picture, name, count, ▸, and in the rotation an On/Off), opening to its maps */
+#menu .group-total { font-size: 13px; font-weight: 500; }
+#menu .map-groups { display: flex; flex-direction: column; gap: 4px; }
+#menu .group-row { display: flex; align-items: center; gap: 6px; }
+#menu .group-open {
+  --edge: transparent; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 3px 8px 3px 4px; border-radius: 10px;
+  background: var(--paper-2); color: var(--ink); box-shadow: none; transform: none; text-align: left;
+}
+#menu .group-open:hover { background: var(--paper-edge); box-shadow: none; transform: none; }
+#menu .group-open:active { box-shadow: none; transform: none; }
+#menu .map-group.open .group-open { background: color-mix(in srgb, var(--pumpkin), var(--paper) 72%); }
+#menu .group-open canvas { flex: none; width: 44px; height: auto; aspect-ratio: 16 / 9; border-radius: 4px; cursor: inherit; }   /* (not the game canvas's size: base.css) */
+#menu .group-name { flex: 1; font: 600 15px var(--font-text); }
+#menu .group-count { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 500 13px var(--font-text); }
+#menu .caret { width: 14px; color: var(--muted); font-weight: 700; }
+#menu .group-row .pk-on { padding: 7px 0 4px; font-size: 14px; }
+#menu .map-chips { display: none; flex-wrap: wrap; gap: 5px; padding: 3px 4px 6px 58px; }
+#menu .map-group.open .map-chips { display: flex; }
+#menu .map-chips button { --edge: var(--paper-edge-edge); padding: 6px 10px 4px; border-radius: 999px; background: var(--paper-edge); color: var(--ink); font: 500 13px var(--font-text); }
+#menu .map-chips button:hover { background: var(--paper-edge-hover); }
+#menu .map-chips button.on { --edge: var(--ink-edge); background: var(--ink); color: var(--paper); }
+#menu .map-chips button.on:hover { background: var(--ink-hover); }
 #menu .pumpkin-list { display: flex; flex-direction: column; gap: 8px; }
 #menu .pk-row { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 #menu .pk-row .dot { flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--dot-ring); }

@@ -61,6 +61,13 @@ Plan agreed with the user (mockups: https://claude.ai/artifact/W2HjLB9xsa5bRcS3D
 - [x] **Phase 5, My Maps grid** (2026-12-24): `menu.showMyMaps(defs, { more, sure })` builds the tiles (index.html's maps screen: `.maps-top`, `.my-maps`, `.dup-builtin`); `map-more:<id>` toggles a tile's ··· menu (`moreOpen` in customMaps.js). Pictures: `drawMapPicture(canvas, id)` in `src/render/mapPicture.js` renders `stillSnapshot(id)` (now in game/snapshot.js, shared with the editor) at 320×180 and keeps each per map. Note base.css's global `canvas { width: 100vw; height: 100vh }`: other canvases must override it.
   - The user's first note (2026-12-24): clicking an existing piece with another tool switches to Select (`pickUpAt` + `BUILDS_ON` in editor.js: what each tool builds on is clicked through).
 
+## Theme map sets (2026-12-24)
+- [x] **50 new built-in maps**, 5 per theme, in `src/maps/sets/<theme>.js` (each set has its own feel: see each file's header). MAPS lists them theme by theme (the first six lead their themes), so the rotation in order plays theme by theme. **Random Order now defaults off.** Existing pieces only.
+- Checks: `tests/builtinMaps.test.js` (every new map: zero errors and zero warnings from checkMap; the first six keep their old warnings) and `tests/mapSpawnsSafe.test.js` (4 players standing on every spawn for 5 s: nobody hurt, out or fallen; Testing Grounds exempt, its cannons aim at its spawns on purpose).
+- The replay test plays only the first six maps (its settings hold just those: match settings are in every snapshot), so it still matches its old recording.
+- Not play-tested by hand yet: cannon aims, tipping planks (Crumbling Steps, Pendulums, Bell Tower), jumps at the checker's limit (Stable Stalls, Tractor Shed).
+- [x] **Map pickers redone** (the user picked mockup option 1, "Theme rows"): Match Settings' Maps and Practice Map are a row per theme (picture, name, count, ▸) plus My Maps; a row opens to its maps as chips (one open at a time). In the rotation each row has an On/Off for the whole theme (off if any are on, else all on; never no maps). Groups: `mapGroups()` in maps/builtin.js; rows: menu.js; actions `rot-theme`, `rot-open`, `map-open` in app/menus.js.
+
 ## Restyle: done (2026-11-10 → 2026-11-12)
 The whole game moved to one **flat vector** look: solid flat shapes, one hard shadow side, no outlines, gradients or shine. The style guide (every value) is `docs/style-guide.html`; the short version is `docs/DESIGN.md` → **Look**.
 - **Palette and fonts:** Pumpkin & Bark (CSS: `styles/tokens.css`; canvas: `src/render/palette.js`); Luckiest Guy for display, Fredoka for text (loaded in `index.html`).

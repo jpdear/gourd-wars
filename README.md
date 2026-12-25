@@ -63,6 +63,7 @@ src/
     planks.js           hanging planks and the chains holding them up (players grab chains: see player.js)
     patches.js, match.js, transition.js (the map pan), input.js, snapshot.js
   maps/               built-in maps and themes; custom maps (clean-up, checks, map codes)
+                      (sets/: 5 more built-in maps for each theme, a file per theme)
   render/             draws a frame from a snapshot (the same on the host and guests);
                       palette.js: every color and font the canvas uses; shading.js: the two-tone shadow side
                       scenery.js: map backdrops (cached), their moving parts and weather, and platform tops

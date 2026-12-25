@@ -1,4 +1,4 @@
-// Every map (one screen: 32 x 18 m). A jump reaches ~4.3 m up and ~7 m across, so every
+// The built-in maps (one screen: 32 x 18 m). A jump reaches ~4.3 m up and ~7 m across, so every
 // platform is within ~3.6 m up and ~4.5 m across of another one.
 //   platforms  solid ground: x, y = center, w, h = size (wall: true = drawn as a wall/ceiling)
 //   spawns     feet positions players start at: 4 to 8, belonging to nobody (each map, everyone gets a random one)
@@ -15,8 +15,20 @@
 //   theme      one of THEMES
 
 import { THEMES } from './themes.js'
+import { MIDDAY_MAPS } from './sets/midday.js'
+import { BARN_MAPS } from './sets/barn.js'
+import { SUNSET_MAPS } from './sets/sunset.js'
+import { DUSK_MAPS } from './sets/dusk.js'
+import { NIGHT_MAPS } from './sets/night.js'
+import { PLAIN_MAPS } from './sets/plain.js'
+import { WINTER_MAPS } from './sets/winter.js'
+import { LAVA_MAPS } from './sets/lava.js'
+import { SYNTHWAVE_MAPS } from './sets/synthwave.js'
+import { GRAVEYARD_MAPS } from './sets/graveyard.js'
 
-export const MAPS = {
+// The first six maps (one per theme, each leading its theme's set). The sets (sets/*.js: 5 more maps per
+// theme) are in MAPS below.
+const FIRST = {
   patch: {
     name: 'The Patch',
     theme: THEMES.paper,
@@ -147,7 +159,30 @@ export const MAPS = {
     ],
   },
 }
+// Every built-in map, grouped by theme in the themes' order (with the rotation in order, that's the order
+// they're played in), then custom maps as they're added (see mapData.js: registerMap).
+export const MAPS = {
+  patch: FIRST.patch, ...MIDDAY_MAPS,
+  hayloft: FIRST.hayloft, ...BARN_MAPS,
+  field: FIRST.field, ...SUNSET_MAPS,
+  pit: FIRST.pit, ...DUSK_MAPS,
+  camp: FIRST.camp, ...NIGHT_MAPS,
+  testing: FIRST.testing, ...PLAIN_MAPS,
+  ...WINTER_MAPS,
+  ...LAVA_MAPS,
+  ...SYNTHWAVE_MAPS,
+  ...GRAVEYARD_MAPS,
+}
 for (const map of Object.values(MAPS)) { map.movers = map.movers || []; map.cannons = map.cannons || []; map.planks = map.planks || []; map.chains = map.chains || [] }
 export const BUILTIN_MAP_IDS = Object.keys(MAPS)
 export const mapIds = () => Object.keys(MAPS).filter(id => !id.startsWith('__'))   // (built-ins + custom maps)
 export const mapDef = id => MAPS[id] || MAPS.patch   // (fallback if a map is missing, e.g. a deleted custom map)
+// The maps you can play, in groups for the map pickers: one per theme (in the themes' order), then 'mine'
+// (custom maps: this browser's, or the host's for this session). Groups with no maps are left out.
+// [{ key, name, ids }]
+export function mapGroups() {
+  const ids = mapIds().filter(id => MAPS[id].playable !== false)
+  const groups = Object.entries(THEMES).map(([key, theme]) => ({ key, name: theme.name, ids: ids.filter(id => !MAPS[id].custom && MAPS[id].theme === theme) }))
+  groups.push({ key: 'mine', name: 'My Maps', ids: ids.filter(id => MAPS[id].custom) })
+  return groups.filter(g => g.ids.length)
+}

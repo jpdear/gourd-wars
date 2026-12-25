@@ -17,7 +17,7 @@ import { MAPS, mapIds } from '../maps/builtin.js'
 
 export const MATCH_MODES = ['rounds', 'wins', 'endless']
 export const defaultRotation = () => Object.fromEntries(mapIds().map(id => [id, id !== 'testing']))
-export const defaultMatchSettings = () => ({ mode: 'rounds', rounds: 10, wins: 5, maps: defaultRotation(), shuffle: true, sights: false })
+export const defaultMatchSettings = () => ({ mode: 'rounds', rounds: 10, wins: 5, maps: defaultRotation(), shuffle: false, sights: false })
 
 // The next map from the rotation: a random one, not the one just played (unless it's the only
 // one on), or in order the one after it (the first one when a match starts).

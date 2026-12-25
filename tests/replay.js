@@ -47,6 +47,9 @@ function makeBots(rand) {
   }
 }
 
+// the maps the recording plays (the first six built-ins: the later ones would change it)
+const FIRST_SIX = ['patch', 'hayloft', 'field', 'pit', 'camp', 'testing']
+
 export function runReplay(api, { seconds = 180, practiceSeconds = 30 } = {}) {
   const out = []
   const hashStep = (game, events) => createHash('sha1').update(JSON.stringify(api.makeSnapshot(game))).update(JSON.stringify(events)).digest('hex').slice(0, 16)
@@ -61,7 +64,8 @@ export function runReplay(api, { seconds = 180, practiceSeconds = 30 } = {}) {
     for (const k of Object.keys(spawns)) spawns[k] = { on: true, rate: 'common' }
     game.spawnSettings = spawns
     const settings = api.defaultMatchSettings()
-    for (const id of api.mapIds()) settings.maps[id] = true
+    settings.shuffle = true   // (pinned, like the maps: the recording was made with these)
+    settings.maps = Object.fromEntries(FIRST_SIX.map(id => [id, true]))   // (just these: the settings are in every snapshot)
     settings.rounds = 99
     api.startMatch(game, settings)
     let events = []

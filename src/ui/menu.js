@@ -11,7 +11,7 @@ import { GRAPHICS, canFullscreen } from '../app/graphics.js'
 import { MAX_PLAYERS } from '../config.js'
 import { playerColor, playerName } from '../render/gfx.js'
 import { drawMapPicture } from '../render/mapPicture.js'
-import { BUILTIN_MAP_IDS, MAPS, mapIds } from '../maps/builtin.js'
+import { BUILTIN_MAP_IDS, MAPS, mapGroups } from '../maps/builtin.js'
 import { CODE_ALPHABET, CODE_LENGTH } from '../net/protocol.js'
 import { GAME_VERSION } from '../version.js'
 import { createTitleArt } from './titleArt.js'
@@ -54,14 +54,41 @@ export function createMenu(onAction) {
   if (canFullscreen()) root.querySelector('.gfx-list[data-tab=graphics]').insertAdjacentHTML('beforeend', '<div class="toggle-row gfx-row"><span>Fullscreen</span><button data-act="fullscreen" data-text="fullscreen-label">Enter Fullscreen</button></div>')
   for (const input of root.querySelectorAll('input[data-gfx]')) input.addEventListener('input', () => onAction(`gfx:${input.dataset.gfx}:${input.value}`))
   document.addEventListener('fullscreenchange', () => { for (const el of root.querySelectorAll('[data-text=fullscreen-label]')) el.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Enter Fullscreen' })
-  // map buttons (rebuilt whenever custom maps change); maps that can't be played yet are left out
+  // The map pickers (rebuilt whenever custom maps change): a row per theme (see mapGroups), each opening to
+  // its maps. Two of them: 'rot', the rotation (a theme's On/Off turns all its maps on or off, its maps turn
+  // on and off one by one), and 'map', the practice map (pick one). One theme open at a time in each.
+  const PICKERS = { rot: { el: '.map-rotation', label: 'Maps', toggle: true }, map: { el: '.map-select', label: 'Practice Map', toggle: false } }
+  const openGroup = { rot: null, map: null }
+  let groups = []
+  const groupOf = id => groups.find(g => g.ids.includes(id))
   const buildMapButtons = () => {
-    const ids = mapIds().filter(id => MAPS[id].playable !== false)
-    const buttons = act => `<div class="map-grid">${ids.map(id => `<button data-act="${act}:${id}"></button>`).join('')}</div>`
-    for (const el of root.querySelectorAll('.map-select')) el.innerHTML = `<p class="label">Practice Map</p>${buttons('map')}`
-    for (const el of root.querySelectorAll('.map-rotation')) el.innerHTML = `<p class="label">Maps</p>${buttons('rot')}`
-    for (const b of root.querySelectorAll('.map-grid button')) b.textContent = MAPS[b.dataset.act.split(':')[1]].name   // (names as plain text)
+    groups = mapGroups()
+    for (const [kind, picker] of Object.entries(PICKERS)) {
+      if (!groups.some(g => g.key === openGroup[kind])) openGroup[kind] = null
+      for (const el of root.querySelectorAll(picker.el)) {
+        el.innerHTML = `<p class="label">${picker.label} <span class="group-total" data-text="${kind}-total"></span></p><div class="map-groups">` + groups.map(g => `
+          <div class="map-group" data-group="${g.key}">
+            <div class="group-row">
+              <button class="group-open" data-act="${kind}-open:${g.key}"><canvas data-pic="${g.ids[0]}"></canvas><span class="group-name">${g.name}</span><span class="group-count"></span><span class="caret"></span></button>
+              ${picker.toggle ? `<button class="pk-on" data-act="rot-theme:${g.key}">On</button>` : ''}
+            </div>
+            <div class="map-chips">${g.ids.map(id => `<button data-act="${kind}:${id}"></button>`).join('')}</div>
+          </div>`).join('') + '</div>'
+        for (const b of el.querySelectorAll('.map-chips button')) b.textContent = MAPS[b.dataset.act.split(':')[1]].name   // (names as plain text)
+        showOpen(kind)
+      }
+    }
   }
+  const showOpen = kind => {
+    for (const el of root.querySelectorAll(`${PICKERS[kind].el} .map-group`)) {
+      const open = el.dataset.group === openGroup[kind]
+      el.classList.toggle('open', open)
+      el.querySelector('.caret').textContent = open ? '▾' : '▸'
+      el.querySelector('.group-open').setAttribute('aria-expanded', open)
+    }
+  }
+  // the themes' pictures: drawn the first time Match Settings opens (not while the game is starting up)
+  const drawGroupPictures = () => { for (const c of root.querySelectorAll('.map-groups canvas:not([data-drawn])')) { drawMapPicture(c, c.dataset.pic); c.dataset.drawn = '' } }
   buildMapButtons()
   for (const el of root.querySelectorAll('.dummy-select')) {
     el.innerHTML = `<p class="label">Practice Dummies</p>
@@ -97,6 +124,7 @@ export function createMenu(onAction) {
         el.classList.toggle('active', el.dataset.screen === name)
         if (el.dataset.screen === name) this.setText('menu-title', title || el.dataset.title)
       }
+      if (name === 'match') drawGroupPictures()
       if (name === 'join') setTimeout(() => codeInput.focus(), 0)
       if (name === 'feedback') setTimeout(() => messageInput.focus(), 0)
       if (name === 'import') { mapCodeInput.value = ''; setTimeout(() => mapCodeInput.focus(), 0) }
@@ -205,11 +233,30 @@ export function createMenu(onAction) {
       for (const p of root.querySelectorAll('.tab-panel')) p.classList.toggle('active', p.dataset.tab === name)
     },
     rebuildMaps: buildMapButtons,
+    // the practice map: marked, and named on its theme's row (whose theme is opened if none is)
     showMap(id) {
+      if (!openGroup.map && groupOf(id)) { openGroup.map = groupOf(id).key; showOpen('map') }
       for (const b of root.querySelectorAll('[data-act^="map:"]')) b.classList.toggle('on', b.dataset.act === 'map:' + id)
+      for (const g of groups) this.setGroupCount('map', g.key, g.ids.includes(id) ? MAPS[id].name : `${g.ids.length} maps`)
     },
+    // the rotation: which maps are on, how many of each theme's, and its On/Off (on if any of its maps are)
     showRotation(maps) {
       for (const b of root.querySelectorAll('[data-act^="rot:"]')) b.classList.toggle('on', !!maps[b.dataset.act.slice(4)])
+      for (const g of groups) {
+        const on = g.ids.filter(id => maps[id]).length
+        this.setGroupCount('rot', g.key, `${on} of ${g.ids.length}`)
+        this.showToggle(`rot-theme:${g.key}`, on > 0)
+      }
+      const all = groups.flatMap(g => g.ids)
+      this.setText('rot-total', `${all.filter(id => maps[id]).length} of ${all.length} on`)
+    },
+    setGroupCount(kind, key, text) {
+      for (const el of root.querySelectorAll(`${PICKERS[kind].el} [data-group="${key}"] .group-count`)) el.textContent = text   // (a custom map's name: plain text)
+    },
+    // open a theme's row in a picker ('rot' or 'map'), or close it if it's open
+    toggleGroup(kind, key) {
+      openGroup[kind] = openGroup[kind] === key ? null : key
+      showOpen(kind)
     },
     showSpawnSettings(settings) {
       for (const row of root.querySelectorAll('.pk-row[data-type]')) showRarityRow(row, settings[row.dataset.type])

@@ -6,7 +6,7 @@
 // Settings (your own: gameplay toggles, keybinds) opens from the main menu or the Esc menu.
 import { resetRound } from '../game/game.js'
 import { startMatch } from '../game/match.js'
-import { mapIds } from '../maps/builtin.js'
+import { mapGroups, mapIds } from '../maps/builtin.js'
 import { GAME_URL, GAME_VERSION } from '../version.js'
 import {
   copyExportCode, duplicateBuiltin, importMapCode, myMapAction, newMap, openEditor, playtestId, showMyMaps,
@@ -89,6 +89,15 @@ const ACTIONS = {
     m.maps[id] = !m.maps[id]
     if (!mapIds().some(k => m.maps[k])) m.maps[id] = true   // keep at least one map on
   }),
+  // a theme's On/Off: all its maps off if any are on, else all on (but never no maps at all)
+  'rot-theme': key => changeSettings(m => {
+    const ids = mapGroups().find(g => g.key === key)?.ids || []
+    const on = !ids.some(id => m.maps[id])
+    for (const id of ids) m.maps[id] = on
+    if (!mapIds().some(k => m.maps[k])) for (const id of ids) m.maps[id] = true
+  }),
+  'rot-open': key => app.menu.toggleGroup('rot', key),
+  'map-open': key => app.menu.toggleGroup('map', key),
   'order-toggle': () => changeSettings(m => { m.shuffle = !m.shuffle }),
   'sights-toggle': () => changeSettings(m => { m.sights = !m.sights }),
   map: id => chooseMap(id),
