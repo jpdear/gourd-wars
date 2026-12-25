@@ -72,6 +72,7 @@ src/
                       statusLooks.js: how bales and players look damaged, frozen or glued
   net/                connections (links.js) and the message format (protocol.js)
   ui/                 the HTML parts: menu (and its title art and animated logo), tuning panel, map editor
+                      (editor/: editor.js, tools.js, icons.js toolbar pictures, tips.js first-time tips)
   lab/                the effects lab: tries for gourd breaks, firing, animations, status looks and backdrop pieces
                       (variants.js), side by side with what the game does now
   app/                runs it all in the page:

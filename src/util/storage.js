@@ -16,6 +16,7 @@ export const STORAGE_KEYS = {
   graphics: 'pumpkin-fight-graphics',              // your graphics and accessibility settings (see app/graphics.js)
   tuning: 'pumpkin-fight-tuning',             // tuning panel tweaks
   tuningView: 'pumpkin-fight-tuning-ui',      // tuning panel: open tab and groups
+  editorTips: 'pumpkin-fight-editor-tips',   // the map editor's first-time tips: seen (see ui/editor/tips.js)
 }
 
 export function loadJSON(key) {

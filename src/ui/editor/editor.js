@@ -13,6 +13,14 @@
 // Zoom and pan: the scroll wheel (or a trackpad pinch) zooms in toward the cursor, + / − / 0 zoom in, out, and
 // back to the whole map; Space + drag or a middle-button drag moves around. The little zoom card (top left)
 // does the same. (The camera: how far in, and which map point is in the middle of the room under the bar.)
+//
+// Right-click a piece: a menu to duplicate, copy or delete it (and a few things only it can do); right-click
+// the map: paste, zoom in there, fit. Copy / paste is the editor's own clipboard (Ctrl+C / Ctrl+V), kept
+// between maps. First-time tips: tips.js (the ? button shows them again).
+//
+// Selecting several (Select tool): drag a box on empty map (it picks everything it touches), Shift+click adds or
+// takes out one piece, Shift+drag always draws a box that adds (even starting on a piece), Ctrl+A picks all.
+// The group moves (drag any of it, or the arrow keys), deletes, duplicates and copies together.
 
 import { CONFIG } from '../../config.js'
 import { CANNON, CANNON_FACES, cannonParts, cannonPath, clampAim, mountPoint } from '../../game/cannons.js'
@@ -26,6 +34,7 @@ import { drawBale, drawBonfire, drawCannon, drawPitchforks } from '../../render/
 import { EDITOR, LEVEL, font } from '../../render/palette.js'
 import { drawPumpkin } from '../../render/pumpkins.js'
 import { icon } from './icons.js'
+import { createTips } from './tips.js'
 import { EDITOR_GROUPS, EDITOR_MAP_ID, EDITOR_TOOL, EDITOR_TOOLS, PIECE_FIELDS, PIECE_KINDS, PIECE_NAMES, TOOL_KINDS, cannonSpeedAt, chainLine, drawSpawnMarker, moverEnd, onChain, pieceBox, pieceHandles } from './tools.js'
 import { hexA } from '../../util/color.js'
 import { clamp, r3 } from '../../util/math.js'
@@ -37,6 +46,7 @@ export function createEditor(canvas, view, hooks) {
   let savedJson = ''        // what was last saved (to warn about unsaved changes)
   let tool = 'select'
   let sel = null            // selected piece { kind, index }
+  let group = []            // or several selected: [{ kind, index }] (then sel is null)
   let hover = null          // piece or handle under the cursor (select tool)
   let drag = null           // what the mouse is doing while held down
   let cursor = null         // { x, y, free } in meters
@@ -63,6 +73,7 @@ export function createEditor(canvas, view, hooks) {
         <button class="save" data-ed="save" title="Save (Ctrl+S)">Save</button>
       </div>
       <div class="actions">
+        <button class="icon" data-ed="tips" aria-label="Tips" data-tip="tips">${icon('help', 20)}</button>
         <button class="icon" data-ed="undo" aria-label="Undo" data-tip="undo">${icon('undo', 20)}</button>
         <button class="icon" data-ed="redo" aria-label="Redo" data-tip="redo">${icon('redo', 20)}</button>
         <button data-ed="playtest" class="primary">${icon('play', 14)}Play Test</button>
@@ -80,6 +91,7 @@ export function createEditor(canvas, view, hooks) {
       <button class="icon" data-ed="zoom-in" aria-label="Zoom in" data-tip="zoom-in">${icon('plus', 18)}</button>
       <button data-ed="fit" data-tip="fit">Fit</button>
     </div>
+    <div class="card menu" data-pop="menu" data-ref="menu" role="menu" hidden></div>
     <div class="tip" data-ref="tip" role="tooltip" hidden><div class="tip-head"><b data-ref="tip-name"></b><kbd data-ref="tip-key"></kbd></div><p data-ref="tip-text"></p></div>
     <div class="checks">
       <button class="badge" data-open="checks" data-ref="badge" aria-haspopup="true" aria-expanded="false"></button>
@@ -99,12 +111,24 @@ export function createEditor(canvas, view, hooks) {
   const bar = root.querySelector('.bar'), details = root.querySelector('.details')
   const ref = name => root.querySelector(`[data-ref=${name}]`)
   const nameInput = root.querySelector('[data-map=name]'), themeSelect = root.querySelector('[data-map=theme]')
+  const tips = createTips(root)
 
   // --- editing the map (every change goes through here, for undo) ---
   const json = () => JSON.stringify(def)
   const piece = p => p && def[p.kind] && def[p.kind][p.index]
   const plankOf = (kind, o) => (kind === 'chains' ? def.planks[o.plank] : undefined)   // (a chain's plank: where it's drawn from)
   const boxOf = (kind, o) => pieceBox(kind, o, plankOf(kind, o))
+  const same = (a, b) => a.kind === b.kind && a.index === b.index
+  const inGroup = p => group.some(g => same(g, p))
+  const chosen = () => (group.length ? group : sel ? [sel] : [])   // what's selected, one or several
+  const everything = () => PIECE_KINDS.flatMap(kind => def[kind].map((o, index) => ({ kind, index })))
+  // select these (just one: the usual selection, with handles and details)
+  function choose(list) {
+    list = list.filter((p, i) => piece(p) && list.findIndex(q => same(p, q)) === i)
+    sel = list.length === 1 ? list[0] : null
+    group = list.length > 1 ? list : []
+    updatePanel()
+  }
   function commit(before) {
     if (before !== json()) {
       undo.push(before)
@@ -125,12 +149,14 @@ export function createEditor(canvas, view, hooks) {
     canvas.style.background = skyColor(THEMES[def.theme])   // (round the map, if the window isn't its shape: its sky, not dark strips)
     problems = checkMap(def)
     if (sel && !piece(sel)) sel = null
+    if (group.some(p => !piece(p))) group = []
     updatePanel()
   }
   function restore(from, to) {
     if (!from.length) return
     to.push(json())
     def = JSON.parse(from.pop())
+    group = []
     exitArmed = false
     refresh()
   }
@@ -289,10 +315,56 @@ export function createEditor(canvas, view, hooks) {
   canvas.addEventListener('wheel', e => {
     if (!api.active) return
     e.preventDefault()
+    if (openPop === 'menu') { openPop = null; updatePanel() }
     zoomAt(cam.z * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), e.clientX, e.clientY)   // (a trackpad pinch: ctrl + small steps)
   }, { passive: false })
   window.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; if (!panning) canvas.style.cursor = '' } })
   window.addEventListener('blur', () => { spaceDown = false; panning = null })
+
+  // --- several at once ---
+  const boxRect = d => ({ x0: Math.min(d.x0, d.x1), x1: Math.max(d.x0, d.x1), y0: Math.min(d.y0, d.y1), y1: Math.max(d.y0, d.y1) })
+  // every piece a box (meters) touches (a chain by its line; a mover by itself or its end copy)
+  function touching(b) {
+    const overlaps = r => r.x0 <= b.x1 && r.x1 >= b.x0 && r.y0 <= b.y1 && r.y1 >= b.y0
+    const inside = q => q.x >= b.x0 && q.x <= b.x1 && q.y >= b.y0 && q.y <= b.y1
+    const lineTouches = ([a, e]) => { for (let t = 0; t <= 1; t += 1 / 32) if (inside({ x: a.x + (e.x - a.x) * t, y: a.y + (e.y - a.y) * t })) return true; return false }
+    return everything().filter(({ kind, index }) => {
+      const o = def[kind][index]
+      if (kind === 'chains') return lineTouches(chainLine(o, def.planks[o.plank]))
+      return overlaps(boxOf(kind, o)) || (kind === 'movers' && overlaps(boxOf('movers', moverEnd(o))))
+    })
+  }
+  // where the group started (a move's starting point): its pieces, and the hooks of chains going with it
+  // (a chain goes along if it's in the group or its plank is)
+  function startGroup() {
+    return {
+      origs: group.map(p => ({ ...piece(p) })),
+      hooks: def.chains.map((c, i) => (inGroup({ kind: 'chains', index: i }) || inGroup({ kind: 'planks', index: c.plank }) ? { hx: c.hx, hy: c.hy } : null)),
+    }
+  }
+  // move the group (dx, dy meters from where it started), all of it kept on the map
+  function shiftGroup(d, dx, dy) {
+    const xs = [], ys = []
+    group.forEach((p, i) => {
+      const q = d.origs[i]
+      if (p.kind === 'chains') return
+      xs.push(q.x); ys.push(q.y)
+      if (p.kind === 'movers') { xs.push(q.x2); ys.push(q.y2) }
+    })
+    for (const h of d.hooks) if (h) { xs.push(h.hx); ys.push(h.hy) }
+    if (xs.length) {
+      dx = clamp(dx, -Math.min(...xs), W - Math.max(...xs))
+      dy = clamp(dy, -Math.min(...ys), H - Math.max(...ys))
+    }
+    group.forEach((p, i) => {
+      const o = piece(p), q = d.origs[i]
+      if (p.kind === 'chains') return
+      o.x = r3(q.x + dx); o.y = r3(q.y + dy)
+      if (p.kind === 'movers') { o.x2 = r3(q.x2 + dx); o.y2 = r3(q.y2 + dy) }
+      if (p.kind === 'cannons') mountCannon(o, o.x, o.y, true)   // (onto whatever it's next to now)
+    })
+    def.chains.forEach((c, i) => { const h = d.hooks[i]; if (h) { c.hx = r3(h.hx + dx); c.hy = r3(h.hy + dy) } })
+  }
 
   // --- mouse ---
   const worldAt = e => ({ x: (e.clientX - view.ox) / view.s, y: H - (e.clientY - view.oy) / view.s, free: e.shiftKey })
@@ -309,19 +381,22 @@ export function createEditor(canvas, view, hooks) {
     const m = worldAt(e)
     const before = json()
     if (tool === 'select') {
-      const h = hitHandle(m.x, m.y)
+      const h = !e.shiftKey && hitHandle(m.x, m.y)
       if (h) { drag = { type: 'handle', id: h.id, before, orig: { ...piece(sel) }, start: m }; return }
-      sel = hitPiece(m.x, m.y)
-      if (!sel) {   // grabbing a mover's see-through end copy moves its end
-        const i = def.movers.findIndex(o => inPieceBox('movers', moverEnd(o), m.x, m.y))
-        if (i >= 0) {
-          sel = { kind: 'movers', index: i }
-          drag = { type: 'handle', id: 'end', before, orig: { ...def.movers[i] }, start: m }
-          updatePanel()
-          return
-        }
+      const hit = hitPiece(m.x, m.y), end = hit ? -1 : def.movers.findIndex(o => inPieceBox('movers', moverEnd(o), m.x, m.y))
+      const box = add => ({ type: 'box', before, add, x0: m.x, y0: m.y, x1: m.x, y1: m.y, sx: e.clientX, sy: e.clientY })
+      if (e.shiftKey) {   // a box that adds (just a click: adds or takes out the piece under it)
+        drag = { ...box(true), on: hit || (end >= 0 ? { kind: 'movers', index: end } : null) }
+        return
       }
-      updatePanel()
+      if (hit && inGroup(hit)) { drag = { ...startGroup(), type: 'group', before, start: m, on: hit }; return }   // moving the group
+      if (end >= 0) {   // grabbing a mover's see-through end copy moves its end
+        choose([{ kind: 'movers', index: end }])
+        drag = { type: 'handle', id: 'end', before, orig: { ...def.movers[end] }, start: m }
+        return
+      }
+      if (!hit) { choose([]); drag = box(false); return }   // empty map: a box
+      choose([hit])
       if (sel && sel.kind === 'chains') drag = { type: 'handle', id: 'hook', before, orig: { ...piece(sel) }, start: m }   // (dragging a chain moves its hook)
       else if (sel) drag = { type: 'move', before, start: m, orig: { ...piece(sel) } }
       return
@@ -385,6 +460,8 @@ export function createEditor(canvas, view, hooks) {
       } else if (drag.type === 'rect') { drag.x1 = snap(m.x, m.free); drag.y1 = snap(m.y, m.free) }
       else if (drag.type === 'spikes') drag.x1 = snap(m.x, m.free)
       else if (drag.type === 'chain') { drag.x1 = m.x; drag.y1 = m.y; drag.free = m.free }
+      else if (drag.type === 'box') { drag.x1 = m.x; drag.y1 = m.y }
+      else if (drag.type === 'group') { shiftGroup(drag, snap(m.x - drag.start.x, m.free), snap(m.y - drag.start.y, m.free)); refresh() }
     }
     // cursor shape
     let c = 'crosshair'
@@ -409,6 +486,16 @@ export function createEditor(canvas, view, hooks) {
     if (!api.active || !drag || e.button !== 0) return
     const d = drag
     drag = null
+    if (d.type === 'box') {
+      if (Math.abs(e.clientX - d.sx) < 4 && Math.abs(e.clientY - d.sy) < 4) {   // just a click
+        if (d.add && d.on) choose(inGroup(d.on) || (sel && same(sel, d.on)) ? chosen().filter(p => !same(p, d.on)) : [...chosen(), d.on])
+        return
+      }
+      const hits = touching(boxRect(d))
+      choose(d.add ? [...chosen(), ...hits] : hits)
+      return
+    }
+    if (d.type === 'group' && json() === d.before) { choose([d.on]); return }   // (a click on one of the group: just that one)
     if (d.type === 'rect' && tool === 'mover') {
       if (def.movers.length >= MAP_LIMITS.movers) { setStatus('That\'s as many moving platforms as a map can have.', true); return }
       const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1)
@@ -460,6 +547,14 @@ export function createEditor(canvas, view, hooks) {
     if (mod && e.code === 'KeyY') { e.preventDefault(); restore(redo, undo); return }
     if (mod && e.code === 'KeyS') { e.preventDefault(); save(); return }
     if (mod && e.code === 'KeyD') { e.preventDefault(); duplicateSelected(); return }
+    if (mod && e.code === 'KeyC') { e.preventDefault(); copySelected(); return }
+    if (mod && e.code === 'KeyA') { e.preventDefault(); setTool('select'); choose(everything()); return }
+    if (mod && e.code === 'KeyV') {   // at the cursor (if it's over the map), or in the middle
+      e.preventDefault()
+      const at = cursor && cursor.x >= 0 && cursor.x <= W && cursor.y >= 0 && cursor.y <= H ? cursor : { x: cam.u, y: H - cam.v }
+      pasteAt(at.x, at.y)
+      return
+    }
     if (mod) return
     if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); deleteSelected(); return }
     if (e.code === 'Space') {   // (held: drag to move around)
@@ -473,14 +568,21 @@ export function createEditor(canvas, view, hooks) {
     if (zoomKey) { e.preventDefault(); zoomKey(); return }
     if (e.code === 'Escape') {
       if (openPop) { openPop = null; updatePanel() }   // (a popover first)
+      else if (tips.active) tips.stop()
       else if (drag) { def = JSON.parse(drag.before); drag = null; refresh() }
-      else if (sel) { sel = null; updatePanel() }
+      else if (sel || group.length) choose([])
       else setTool('select')
       return
     }
     const pick = EDITOR_TOOLS.find(t => 'Key' + t.key === e.code)
     if (pick) { setTool(pick.id); return }
     const nudge = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.code]
+    if (nudge && group.length) {
+      e.preventDefault()
+      const step = e.shiftKey ? 0.05 : 0.25
+      change(() => shiftGroup(startGroup(), nudge[0] * step, nudge[1] * step))
+      return
+    }
     if (nudge && piece(sel)) {
       e.preventDefault()
       const step = e.shiftKey ? 0.05 : 0.25
@@ -494,19 +596,30 @@ export function createEditor(canvas, view, hooks) {
       })
     }
   }
+  // (a plank's chains go with it, and the other chains are pointed at their planks' new places)
+  function removePieces(list) {
+    const gone = new Set(list.map(piece).filter(Boolean))
+    const moved = []
+    let n = 0
+    def.planks.forEach((p, i) => { moved[i] = gone.has(p) ? -1 : n++ })
+    def.chains = def.chains.filter(c => !gone.has(c) && moved[c.plank] >= 0).map(c => ({ ...c, plank: moved[c.plank] }))
+    for (const kind of PIECE_KINDS) if (kind !== 'chains') def[kind] = def[kind].filter(o => !gone.has(o))
+  }
   function deleteSelected() {
-    if (!piece(sel)) return
-    if (sel.kind === 'spawns' && def.spawns.length <= MIN_SPAWNS) { setStatus(`A map needs at least ${MIN_SPAWNS} spawns.`, true); return }
-    change(() => {
-      if (sel.kind === 'planks') {   // its chains go with it (and the later planks' chains point one lower)
-        const i = sel.index
-        def.chains = def.chains.filter(c => c.plank !== i).map(c => (c.plank > i ? { ...c, plank: c.plank - 1 } : c))
-      }
-      def[sel.kind].splice(sel.index, 1)
-      sel = null
-    })
+    const list = chosen().filter(piece)
+    if (!list.length) return
+    change(() => { removePieces(list); sel = null; group = [] })
+    const short = MIN_SPAWNS - def.spawns.length   // (allowed, but it can't be played like that)
+    if (short > 0) setStatus(`A map needs at least ${MIN_SPAWNS} spawns to play: add ${short} more.`, true)
   }
   function duplicateSelected() {
+    if (group.length) {   // the group, 1 m over
+      const c = clipOf(group)
+      if (!c) { setStatus('Copy their planks to copy chains.', true); return }
+      const mid = middleOf(c)
+      pasteClip(c, mid.x + 1, mid.y)
+      return
+    }
     const o = piece(sel)
     if (!o) return
     if (def[sel.kind].length >= MAP_LIMITS[sel.kind]) { setStatus('That map has as many of those as it can.', true); return }
@@ -530,10 +643,128 @@ export function createEditor(canvas, view, hooks) {
     if (sel.kind === 'cannons' && !mountCannon(copy, o.x + 1, o.y, true)) { setStatus('No room for a copy right next to it.', true); return }
     change(() => { sel = { kind: sel.kind, index: def[sel.kind].push(copy) - 1 } })
   }
+  // --- copy and paste (the editor's own clipboard: { pieces: [{ kind, o, from }], chains: [{ at, c }] },
+  // where a chain's at is its plank's place in pieces) ---
+  let clip = null
+  // a clipboard of these pieces (planks bring all their chains; chains on their own can't be copied)
+  function clipOf(list) {
+    const pieces = list.filter(p => p.kind !== 'chains' && piece(p)).map(p => ({ kind: p.kind, o: JSON.parse(JSON.stringify(piece(p))), from: p.index }))
+    const chains = []
+    pieces.forEach((p, at) => { if (p.kind === 'planks') for (const c of def.chains) if (c.plank === p.from) chains.push({ at, c: { ...c } }) })
+    return pieces.length ? { pieces, chains } : null
+  }
+  // the middle of what's on a clipboard
+  function middleOf(c) {
+    const xs = c.pieces.map(p => p.o.x), ys = c.pieces.map(p => p.o.y)
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+  }
+  function copySelected() {
+    const list = chosen().filter(piece)
+    if (!list.length) return
+    const c = clipOf(list)
+    if (!c) { setStatus('Copy its plank to copy its chains.', true); return }
+    clip = c
+    setStatus(`Copied${c.pieces.length > 1 ? ` ${c.pieces.length} pieces` : ''}. Right-click the map (or Ctrl+V) to paste.`)
+  }
+  const pasteAt = (x, y) => (clip ? pasteClip(clip, x, y) : setStatus('Copy something first (right-click a piece, or Ctrl+C).', true))
+  // paste a clipboard at (x, y): one piece goes there like a new one would; several keep their layout, their middle there
+  function pasteClip(c, x, y) {
+    const adds = { chains: c.chains.length }
+    for (const p of c.pieces) adds[p.kind] = (adds[p.kind] || 0) + 1
+    for (const kind in adds) {
+      if (def[kind].length + adds[kind] > MAP_LIMITS[kind]) { setStatus(`That map has as many ${PIECE_NAMES[kind].toLowerCase()}s as it can.`, true); return }
+    }
+    const copies = c.pieces.map(p => JSON.parse(JSON.stringify(p.o)))
+    x = clamp(x, 0, W); y = clamp(y, 0, H)
+    if (copies.length === 1) {
+      const [copy] = copies, { kind, o } = c.pieces[0]
+      if (kind === 'cannons') { if (!mountCannon(copy, x, y, false)) { setStatus('A gourd cannon has to go on a floor, wall or ceiling: paste it right next to one.', true); return } }
+      else placePiece(kind, copy, x, y, false, -1)
+      if (kind === 'movers') moveEnd(copy, o)
+    } else {
+      const xs = c.pieces.flatMap(p => (p.kind === 'movers' ? [p.o.x, p.o.x2] : [p.o.x])), ys = c.pieces.flatMap(p => (p.kind === 'movers' ? [p.o.y, p.o.y2] : [p.o.y]))
+      const mid = middleOf(c)
+      const dx = clamp(snap(x - mid.x), -Math.min(...xs), W - Math.max(...xs)), dy = clamp(snap(y - mid.y), -Math.min(...ys), H - Math.max(...ys))
+      copies.forEach((o, i) => {
+        o.x = r3(o.x + dx); o.y = r3(o.y + dy)
+        if (c.pieces[i].kind === 'movers') { o.x2 = r3(o.x2 + dx); o.y2 = r3(o.y2 + dy) }
+        if (c.pieces[i].kind === 'cannons') mountCannon(o, o.x, o.y, true)
+      })
+    }
+    setTool('select')
+    setStatus('')
+    change(() => {
+      const made = copies.map((o, i) => ({ kind: c.pieces[i].kind, index: def[c.pieces[i].kind].push(o) - 1 }))
+      for (const { at, c: ch } of c.chains) {
+        const dx = copies[at].x - c.pieces[at].o.x, dy = copies[at].y - c.pieces[at].o.y
+        def.chains.push({ ...ch, plank: made[at].index, hx: r3(clamp(ch.hx + dx, 0, W)), hy: r3(clamp(ch.hy + dy, 0, H)) })
+      }
+      choose(made)
+    })
+  }
+
+  // --- the right-click menu: [{ label, key, act, off (greyed out), bad (red) }] ---
+  let menuItems = []
+  // what only some pieces can do
+  const EXTRAS = {
+    platforms: o => [{ label: o.wall ? 'Make it a platform' : 'Make it a wall', act: () => change(() => { if (o.wall) delete o.wall; else o.wall = true }) }],
+    movers: o => [{ label: 'Swap start and end', act: () => change(() => { [o.x, o.x2] = [o.x2, o.x]; [o.y, o.y2] = [o.y2, o.y] }) }],
+    planks: () => [{ label: 'Hang it with a chain', key: 'L', act: () => { setTool('chain'); setStatus('Press on the plank where the chain should hold it, then drag up.') } }],
+    chains: o => [{ label: 'Select its plank', act: () => { sel = { kind: 'planks', index: o.plank }; updatePanel() } }],
+  }
+  const groupMenu = () => [
+    { label: 'Duplicate', key: 'Ctrl+D', act: duplicateSelected },
+    { label: 'Copy', key: 'Ctrl+C', act: copySelected },
+    { label: `Delete ${group.length} pieces`, key: 'Del', act: deleteSelected, bad: true },
+  ]
+  const pieceMenu = () => [
+    { label: 'Duplicate', key: 'Ctrl+D', act: duplicateSelected },
+    ...(sel.kind === 'chains' ? [] : [{ label: 'Copy', key: 'Ctrl+C', act: copySelected }]),
+    ...(EXTRAS[sel.kind]?.(piece(sel)) || []),
+    { label: 'Delete', key: 'Del', act: deleteSelected, bad: true },
+  ]
+  const mapMenu = (m, sx, sy) => [
+    { label: clip ? `Paste ${PIECE_NAMES[clip.kind].toLowerCase()} here` : 'Paste here', key: 'Ctrl+V', act: () => pasteAt(m.x, m.y), off: !clip },
+    { label: 'Zoom in here', key: '+', act: () => zoomAt(cam.z * 2, sx, sy), off: cam.z >= ZOOM_MAX },
+    { label: 'Fit the whole map', key: '0', act: () => zoomAt(1, fit.cx, fit.cy), off: cam.z <= 1 },
+  ]
+  function openMenu(items, sx, sy) {
+    menuItems = items
+    const menu = ref('menu')
+    menu.replaceChildren(...items.map((it, i) => {
+      const b = document.createElement('button')
+      b.setAttribute('role', 'menuitem')
+      b.dataset.menu = i
+      b.disabled = !!it.off
+      if (it.bad) b.className = 'bad'
+      b.append(Object.assign(document.createElement('span'), { textContent: it.label }))
+      if (it.key) b.append(Object.assign(document.createElement('kbd'), { textContent: it.key }))
+      return b
+    }))
+    openPop = 'menu'
+    updatePanel()
+    menu.style.left = clamp(sx, 8, window.innerWidth - menu.offsetWidth - 8) + 'px'
+    menu.style.top = clamp(sy, 8, window.innerHeight - menu.offsetHeight - 8) + 'px'
+  }
+  canvas.addEventListener('contextmenu', e => {
+    if (!api.active) return
+    e.preventDefault()
+    if (drag || panning) return
+    const m = worldAt(e)
+    let hit = hitPiece(m.x, m.y)
+    if (!hit) {   // (a mover's see-through end copy: the mover)
+      const i = def.movers.findIndex(o => inPieceBox('movers', moverEnd(o), m.x, m.y))
+      if (i >= 0) hit = { kind: 'movers', index: i }
+    }
+    if (hit && inGroup(hit)) { openMenu(groupMenu(), e.clientX, e.clientY); return }   // (the whole group)
+    if (hit) { setTool('select'); choose([hit]) }
+    openMenu(hit ? pieceMenu() : mapMenu(m, e.clientX, e.clientY), e.clientX, e.clientY)
+  })
+
   function setTool(id) {
     tool = id
     hover = null
-    if (id !== 'select') sel = null
+    if (id !== 'select') { sel = null; group = [] }
     updatePanel()
   }
 
@@ -558,6 +789,7 @@ export function createEditor(canvas, view, hooks) {
     'zoom-in': () => zoomBy(ZOOM_STEP),
     'zoom-out': () => zoomBy(1 / ZOOM_STEP),
     fit: () => zoomAt(1, fit.cx, fit.cy),
+    tips: () => { openPop = null; updatePanel(); tips.start() },
   }
   root.addEventListener('click', e => {
     const b = e.target.closest('button')
@@ -567,6 +799,12 @@ export function createEditor(canvas, view, hooks) {
     if (b.dataset.tool) { openPop = null; setTool(b.dataset.tool) }
     else if (b.dataset.open) { openPop = openPop === b.dataset.open ? null : b.dataset.open; updatePanel() }
     else if (b.dataset.ed) buttonActions[b.dataset.ed]?.()
+    else if (b.dataset.menu) {   // a right-click menu item
+      const it = menuItems[Number(b.dataset.menu)]
+      openPop = null
+      updatePanel()
+      it.act()
+    }
     else if (b.dataset.problem) {   // Show me: select it
       const [kind, index] = b.dataset.problem.split(':')
       openPop = null
@@ -581,6 +819,7 @@ export function createEditor(canvas, view, hooks) {
     undo: ['Undo', 'Ctrl+Z', ''], redo: ['Redo', 'Ctrl+Shift+Z', ''],
     'zoom-in': ['Zoom in', '+', 'Or scroll the mouse wheel over the map: it zooms toward the cursor.'],
     'zoom-out': ['Zoom out', '−', ''],
+    tips: ['Tips', '', 'See the first-time tips again.'],
     fit: ['Fit', '0', 'Show the whole map. Zoomed in, hold Space and drag (or drag with the middle button) to move around.'],
   }
   function tipFor(id) {
@@ -663,19 +902,22 @@ export function createEditor(canvas, view, hooks) {
     ref('spawn-count').textContent = `Spawns: ${def.spawns.length} (a map has ${MIN_SPAWNS} to ${MAP_LIMITS.spawns}; each map, players start at random ones)`
 
     // the hint bar: how the tool works, or what you can do with what's selected
-    const o = piece(sel), t = EDITOR_TOOL[tool]
-    ref('hint-name').textContent = o ? PIECE_NAMES[sel.kind] : t.label
-    ref('hint-text').textContent = o ? 'Drag to move it, or its white handles to resize. Arrows nudge it (Shift: finer).'
+    const o = piece(sel), t = EDITOR_TOOL[tool], n = group.length
+    ref('hint-name').textContent = n ? `${n} pieces` : o ? PIECE_NAMES[sel.kind] : t.label
+    ref('hint-text').textContent = n ? 'Drag any of them to move them all. Shift+click adds or takes one out.'
+      : o ? 'Drag to move it, or its white handles to resize. Arrows nudge it (Shift: finer).'
       : t.how + (tool === 'select' ? '' : ' Hold Shift for fine placement.')
 
     // the selected piece's details (rebuilt only when the selection changes, so typing isn't interrupted)
-    details.hidden = !o
+    details.hidden = !o && !n
     details.classList.toggle('folded', folded)
     ref('fold').setAttribute('aria-label', folded ? 'Open' : 'Fold away')
-    const key = o ? `${sel.kind}:${sel.index}` : ''
+    const key = n ? 'group' : o ? `${sel.kind}:${sel.index}` : ''
+    if (n) ref('props-title').textContent = `${n} pieces`   // (several: just what's in it, Copy and Delete)
     if (key !== selKey) {
       selKey = key
-      if (o) {
+      if (n) ref('props').replaceChildren()
+      else if (o) {
         ref('props-title').textContent = PIECE_NAMES[sel.kind]
         let html = `<div class="nums">${PIECE_FIELDS[sel.kind].map(([prop, label]) =>
           `<label>${label}<input type="number" step="0.25" data-prop="${prop}"></label>`).join('')}</div>`
@@ -687,7 +929,7 @@ export function createEditor(canvas, view, hooks) {
         ref('props').innerHTML = html
       }
     }
-    if (o) {
+    if (o && !n) {
       for (const el of ref('props').querySelectorAll('[data-prop]')) {
         if (el === document.activeElement) continue
         if (el.type === 'checkbox') el.checked = !!o[el.dataset.prop]
@@ -805,7 +1047,21 @@ export function createEditor(canvas, view, hooks) {
     ctx.lineWidth = 2
     for (const p of problems.warnings) outline(p.kind, p.index, EDITOR.warning, [5, 4])
     for (const p of problems.errors) outline(p.kind, p.index, EDITOR.error, [5, 4])
-    if (hover && !(sel && hover.kind === sel.kind && hover.index === sel.index)) { ctx.lineWidth = 1.5; outline(hover.kind, hover.index, EDITOR.hover, []) }
+    if (hover && !(sel && same(hover, sel)) && !inGroup(hover)) { ctx.lineWidth = 1.5; outline(hover.kind, hover.index, EDITOR.hover, []) }
+    // several selected: each outlined (no handles); a box being drawn, and what it would pick
+    ctx.lineWidth = 2
+    for (const p of group) outline(p.kind, p.index, EDITOR.select, [], 0.1)
+    if (drag && drag.type === 'box') {
+      const b = boxRect(drag)
+      ctx.lineWidth = 1.5
+      for (const p of touching(b)) if (!inGroup(p) && !(sel && same(p, sel))) outline(p.kind, p.index, EDITOR.hover, [])
+      ctx.fillStyle = hexA(EDITOR.select, 0.1)
+      ctx.fillRect(X(b.x0), Y(b.y1), (b.x1 - b.x0) * s, (b.y1 - b.y0) * s)
+      ctx.strokeStyle = EDITOR.select
+      ctx.setLineDash([6, 4])
+      ctx.strokeRect(X(b.x0), Y(b.y1), (b.x1 - b.x0) * s, (b.y1 - b.y0) * s)
+      ctx.setLineDash([])
+    }
     // selection + handles
     const o = piece(sel)
     if (o) {
@@ -888,9 +1144,12 @@ export function createEditor(canvas, view, hooks) {
       root.classList.add('open')
       setStatus('')
       refresh()
+      tips.startIfNew()   // (the first time: the tips)
     },
     close() {
       api.active = false
+      openPop = null
+      tips.stop()
       root.classList.remove('open')
       canvas.style.cursor = ''
       canvas.style.background = ''

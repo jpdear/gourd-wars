@@ -12,7 +12,7 @@ import { distToSegment } from '../../util/math.js'
 export const EDITOR_MAP_ID = '__editor'   // (ids starting with __ stay out of the menus and rotation)
 // Each tool: key (its shortcut letter), how (one line for the hint bar), hint (the whole story, for its tooltip).
 export const EDITOR_TOOLS = [
-  { id: 'select', label: 'Select', key: 'V', how: 'Click a piece to select it, then drag it to move it.', hint: 'Click a piece to select it. Drag it to move it, drag the white handles to resize. Delete removes it, Ctrl+D copies it, arrow keys nudge it.' },
+  { id: 'select', label: 'Select', key: 'V', how: 'Click a piece to select it, or drag a box to select several.', hint: 'Click a piece to select it: drag it to move it, its white handles resize it. Drag a box (or Shift+click) to select several; Ctrl+A selects everything. Delete removes, Ctrl+D duplicates, arrows nudge.' },
   { id: 'platform', label: 'Platform', key: 'P', how: 'Drag to draw a platform (or click for a small one).', hint: 'Drag to draw a platform (or click for a small one).' },
   { id: 'wall', label: 'Wall', key: 'W', how: 'Drag to draw a wall or a ceiling.', hint: 'Drag to draw a wall or a ceiling. Walls are solid like platforms, but have no grass and don\'t count as floors.' },
   { id: 'mover', label: 'Moving Platform', key: 'M', how: 'Drag where it starts, then drag its see-through copy to where it goes.', hint: 'Drag to draw a moving platform where it starts. Then drag its see-through copy to where it goes: it slides back and forth between the two.' },
