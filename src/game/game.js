@@ -8,7 +8,7 @@ import { emptyInput } from './input.js'
 import { buildMover, buildPitchforks, recordHazardContact, resetBales, updateBales, updateCoats, updateHazards, updateMovers } from './level.js'
 import { buildCannon, resetCannons, updateCannons } from './cannons.js'
 import { updateMatch } from './match.js'
-import { createPatches, resetPatches, updatePatches } from './patches.js'
+import { createPatches, movePatches, resetPatches, updatePatches } from './patches.js'
 import { Player } from './player.js'
 import { updateAirstrikes, updateBlackHoles } from './powers.js'
 import { handlePumpkinContacts, piercesThrough, recordPumpkinContact, updatePumpkins } from './pumpkins.js'
@@ -18,7 +18,7 @@ import { clearTraps, updateTraps } from './traps.js'
 import { clearStickies, updateStickies } from './stickies.js'
 import { updateFire } from './fire.js'
 import { resetPlanks, updatePlanks } from './planks.js'
-import { dealSpawns, freeSpawn } from './spawns.js'
+import { dealSpawns, freeSpawn, spawnPoint } from './spawns.js'
 import { MAPS, mapDef } from '../maps/builtin.js'
 
 // opts.spawnsBySlot: tests only (slot n always starts at spawn n: see spawns.js)
@@ -82,6 +82,7 @@ export function addPlayer(game, slot, opts = {}) {
   if (playerInSlot(game, slot)) return playerInSlot(game, slot)
   const p = new Player(game.world, { index: slot, name: PLAYER_COLOR_NAMES[slot], color: PLAYER_COLORS[slot], spawn: freeSpawn(game, slot) })
   p.isDummy = !!opts.dummy
+  if (spawnPoint(game, p.spawn) !== p.spawn) p.respawn(game)   // (its spot is on a moving platform or plank: wherever that is now)
   game.players.push(p)
   game.players.sort((a, b) => a.index - b.index)
   if (game.match) game.match.scores[slot] = 0   // (a fresh start)
@@ -157,7 +158,8 @@ export function resetRound(game) {
   game.moverTime = 0
   for (const m of game.movers) { m.body.setTransform(new Vec2(m.def.x, m.def.y), 0); m.body.setLinearVelocity(new Vec2(0, 0)) }
   resetCannons(game)
-  for (const p of game.players) p.respawn()
+  for (const p of game.players) p.respawn(game)
+  movePatches(game)
   resetPatches(game)
 }
 
@@ -174,6 +176,7 @@ export function stepGame(game, inputs) {
   updateBlackHoles(game, dt)
   updateAirstrikes(game, dt)
   game.world.step(dt, 10, 8)
+  movePatches(game)   // (the ones riding moving platforms and planks)
   handlePumpkinContacts(game)
   updatePumpkins(game, dt)
   updateTraps(game, dt)

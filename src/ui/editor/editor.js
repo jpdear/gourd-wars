@@ -171,15 +171,16 @@ export function createEditor(canvas, view, hooks) {
 
   // --- snapping ---
   const snap = (v, free) => { const g = free ? 0.05 : 0.25; return r3(Math.round(v / g) * g) }
-  // the highest surface at x at or just below y (platform tops; other bales too, for stacking bales)
+  // the highest surface at x at or just below y (platform tops; other bales too, for stacking bales; moving
+  // platforms for bales, and moving platforms and planks for RIDERS: they ride along, see game/riding.js)
+  const RIDERS = ['spawns', 'patches']
   function groundAt(x, y, kind, skip) {
     let best = null
     const consider = (left, right, top) => { if (x > left && x < right && top <= y + 0.5 && (best === null || top > best)) best = top }
     for (const p of def.platforms) consider(p.x - p.w / 2, p.x + p.w / 2, r3(p.y + p.h / 2))
-    if (kind === 'bales') {
-      def.bales.forEach((b, i) => { if (i !== skip) consider(b.x - BALE.w / 2, b.x + BALE.w / 2, r3(b.y + BALE.h)) })
-      for (const m of def.movers) consider(m.x - m.w / 2, m.x + m.w / 2, r3(m.y + m.h / 2))   // (rides along)
-    }
+    if (kind === 'bales') def.bales.forEach((b, i) => { if (i !== skip) consider(b.x - BALE.w / 2, b.x + BALE.w / 2, r3(b.y + BALE.h)) })
+    if (RIDERS.includes(kind) || kind === 'bales') for (const m of def.movers) consider(m.x - m.w / 2, m.x + m.w / 2, r3(m.y + m.h / 2))   // (rides along)
+    if (RIDERS.includes(kind)) for (const p of def.planks) consider(p.x - p.w / 2, p.x + p.w / 2, r3(p.y + p.h / 2))   // (rides along too)
     return best
   }
   // put a piece that stands on the ground at (x, y): on the surface below, or in the air if there's none

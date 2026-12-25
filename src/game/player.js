@@ -15,7 +15,7 @@ import { baleAt, coatAt, damageBale, onIce } from './level.js'
 import { findPickup } from './pickups.js'
 import { PLAYER_BIT, chainAt, damageChain, findGrip } from './planks.js'
 import { applyHit, launch, spawnPumpkin } from './pumpkins.js'
-import { comebackSpawn } from './spawns.js'
+import { comebackSpawn, spawnPoint } from './spawns.js'
 import { PUMPKIN_TYPES, throwSpeeds } from './pumpkinTypes.js'
 import { clamp, distToSegment, lerp, r3, wrapAngle } from '../util/math.js'
 
@@ -1172,13 +1172,14 @@ export class Player {
   // practice: back at a random spawn (see spawns.js)
   comeBack(game) {
     this.spawn = comebackSpawn(game, this)
-    this.respawn()
+    this.respawn(game)
   }
 
-  respawn() {
+  // (game: to find a spawn on a moving platform or plank where it is now; see spawns.js)
+  respawn(game) {
     this.dropHeld()
     this.letGoChain()
-    const { x, y } = this.spawn
+    const { x, y } = (game && spawnPoint(game, this.spawn)) || this.spawn
     for (const p of this.parts) {
       p.body.setTransform(new Vec2(x + p.restX, y + p.restY), 0)
       p.body.setLinearVelocity(new Vec2(0, 0))

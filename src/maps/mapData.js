@@ -13,7 +13,7 @@ import { STORAGE_KEYS, loadJSON, saveJSON } from '../util/storage.js'
 export const MAP_CODE_PREFIX = 'PFMAP1:'
 // spawns: 4 to 8, belonging to nobody (each map, players get random ones: see game/spawns.js)
 export const MIN_SPAWNS = MAX_PLAYERS
-export const MAP_LIMITS = { spawns: 8, platforms: 80, patches: 12, bales: 30, spikes: 20, fires: 10, movers: 12, cannons: 8, planks: 16, chains: 32 }
+export const MAP_LIMITS = { spawns: 8, platforms: 80, patches: 12, bales: 60, spikes: 20, fires: 10, movers: 12, cannons: 8, planks: 16, chains: 32 }
 const newMapId = () => 'c_' + Math.random().toString(36).slice(2, 10)
 
 // Clean up a map from anywhere (storage, an imported code, a host): known fields only,
@@ -96,6 +96,16 @@ export function duplicateMap(id, name) {
 
 const mapTop = p => p.y + p.h / 2
 const onTopOf = (pt, p) => Math.abs(mapTop(p) - pt.y) < 0.06 && pt.x > p.x - p.w / 2 && pt.x < p.x + p.w / 2
+// The piece a spawn or patch stands on, as the map places it: a platform, a moving platform (where its trip
+// starts) or a hanging plank (level, where it starts). { kind, index, piece }, or null if it's on nothing.
+// (In a game, one on a moving platform or plank goes where that piece has gone: see game/riding.js.)
+export function floorUnder(def, sp) {
+  for (const kind of ['platforms', 'movers', 'planks']) {
+    const index = (def[kind] || []).findIndex(p => onTopOf(sp, p))
+    if (index >= 0) return { kind, index, piece: def[kind][index] }
+  }
+  return null
+}
 const insideOf = (pt, p) => Math.abs(pt.x - p.x) < p.w / 2 && Math.abs(pt.y - p.y) < p.h / 2
 // The room a player needs to start in (the editor's spawn marker): halfW m either side of the spawn, from
 // just above the floor to h m up. Anything solid in it (a wall, a ledge, a moving platform where it starts)
@@ -106,7 +116,7 @@ export const spawnBlocked = (def, sp) => [...def.platforms, ...def.movers].some(
 // A spawn with no room to stand, slid along its floor to the nearest spot with room (up to 4 m either
 // way, staying on that floor); as it was if there's room already, or none to be found.
 export function roomToStand(def, sp) {
-  const floor = def.platforms.find(p => onTopOf(sp, p))
+  const floor = floorUnder(def, sp)?.piece
   if (!floor || !spawnBlocked(def, sp)) return sp
   for (let d = 0.05; d <= 4; d += 0.05) for (const x of [sp.x - d, sp.x + d]) {
     const moved = { x: r3(x), y: sp.y }
@@ -192,7 +202,7 @@ export function checkMap(def) {
   }
   def.spawns.forEach((sp, i) => {
     const body = { x: sp.x, y: sp.y + 1 }   // middle of a standing stick figure
-    if (!def.platforms.some(p => onTopOf(sp, p))) errors.push({ msg: 'A spawn isn\'t standing on a platform.', kind: 'spawns', index: i })
+    if (!floorUnder(def, sp)) errors.push({ msg: 'A spawn isn\'t standing on a platform, moving platform or plank.', kind: 'spawns', index: i })
     else if (spawnBlocked(def, sp)) errors.push({ msg: 'A spawn has no room to stand: move it away from the wall or platform.', kind: 'spawns', index: i })
     if (hazardAt(body, 0.2) || hazardAt(sp, 0.2)) errors.push({ msg: 'A spawn is in a hazard.', kind: 'spawns', index: i })
     else if (hazardAt(body, 1.5)) warnings.push({ msg: 'A spawn is right next to a hazard.', kind: 'spawns', index: i })
@@ -202,7 +212,7 @@ export function checkMap(def) {
   })
   if (!def.patches.length) warnings.push({ msg: 'No pumpkin patches: only punches!', kind: null, index: -1 })
   def.patches.forEach((pt, i) => {
-    if (!def.platforms.some(p => onTopOf(pt, p))) warnings.push({ msg: `Patch ${i + 1} isn't on a platform.`, kind: 'patches', index: i })
+    if (!floorUnder(def, pt)) warnings.push({ msg: `Patch ${i + 1} isn't on a platform, moving platform or plank.`, kind: 'patches', index: i })
     else if (def.platforms.some(p => insideOf({ x: pt.x, y: pt.y + 0.3 }, p))) warnings.push({ msg: `Patch ${i + 1} is buried in a platform or wall.`, kind: 'patches', index: i })
   })
   def.bales.forEach((b, i) => {

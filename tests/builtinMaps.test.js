@@ -5,8 +5,9 @@ import { BUILTIN_MAP_IDS, MAPS, mapGroups } from '../src/maps/builtin.js'
 import { MAP_LIMITS, checkMap, duplicateMap, registerMap, unregisterMap } from '../src/maps/mapData.js'
 import { THEMES } from '../src/maps/themes.js'
 
-// (the first six were made before the checks: they keep their old warnings)
-const FIRST_SIX = ['patch', 'hayloft', 'field', 'pit', 'camp', 'testing']
+// (the first six were made before the checks, and Hay Box's planks are out of reach on purpose: they keep
+// their warnings)
+const KEEP_WARNINGS = ['patch', 'hayloft', 'field', 'pit', 'camp', 'testing', 'hay-box']
 const KINDS = ['platforms', 'spawns', 'patches', 'bales', 'spikes', 'fires', 'movers', 'cannons', 'planks', 'chains']
 
 describe('built-in maps', () => {
@@ -15,7 +16,7 @@ describe('built-in maps', () => {
       const map = MAPS[id]
       const { errors, warnings } = checkMap(map)
       expect(errors.map(e => e.msg)).toEqual([])
-      if (!FIRST_SIX.includes(id)) expect(warnings.map(w => `${w.msg} (${w.kind} ${w.index})`)).toEqual([])
+      if (!KEEP_WARNINGS.includes(id)) expect(warnings.map(w => `${w.msg} (${w.kind} ${w.index})`)).toEqual([])
       expect(map.spawns.length).toBeGreaterThanOrEqual(4)
       for (const k of KINDS) expect(map[k].length, k).toBeLessThanOrEqual(MAP_LIMITS[k])
       for (const k of KINDS) for (const o of map[k]) {

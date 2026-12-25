@@ -2,17 +2,31 @@
 //   empty → growing (green → orange) → ripe → rotten → pops → empty → ...
 // An Ice Bomb can freeze the pumpkin on a patch (frozenTimer): it stops growing and rotting and can't
 // be picked until it thaws.
+// A patch can be on a moving platform or a hanging plank: it rides along (movePatches, riding.js; a plank's
+// that falls off the map goes with it).
 
 import { CONFIG } from '../config.js'
 import { PUMPKIN_TYPES, isSuperRare, pickPumpkinType } from './pumpkinTypes.js'
 import { clamp, lerp, r3 } from '../util/math.js'
+import { mapDef } from '../maps/builtin.js'
+import { gamePoses, ridingAt } from './riding.js'
 
 export const PATCH_STATES = ['empty', 'growing', 'ripe', 'rotten']   // index = code sent in snapshots
 
 export function createPatches(map) {
   // only: this patch always grows that pumpkin type (custom maps)
   // superRare: its type is set to Super Rare (it glows gold); never on an "only" patch
-  return map.patches.map(p => ({ x: p.x, y: p.y, only: p.only || null, state: 'empty', timer: 0, growth: 0, typeName: p.only || 'classic', superRare: false, frozenTimer: 0 }))
+  // home: the map's patch (where it is on its piece: see movePatches)
+  return map.patches.map(p => ({ home: p, x: p.x, y: p.y, only: p.only || null, state: 'empty', timer: 0, growth: 0, typeName: p.only || 'classic', superRare: false, frozenTimer: 0 }))
+}
+
+// Patches on moving platforms and planks: to where their piece is now (every step, and at a round's start).
+export function movePatches(game) {
+  const map = mapDef(game.map), poseOf = gamePoses(game)
+  for (const p of game.patches) {
+    const at = ridingAt(map, p.home, poseOf)
+    if (at && at !== p.home) { p.x = at.x; p.y = at.y }   // (its plank gone: left where it fell, off the map)
+  }
 }
 
 // A new sprout: pick what it'll be.

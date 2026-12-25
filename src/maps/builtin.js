@@ -42,71 +42,103 @@ const FIRST = {
     patches: [{ x: 16, y: 4.4 }, { x: 4.5, y: 7.3 }, { x: 27.5, y: 7.3 }],
     bales: [], spikes: [], fires: [],
   },
-  // Inside a barn: walls and a ceiling; the only way out is the hole in the floor.
+  // Inside a barn: walls and a ceiling; the only way out is the hole in the floor. (Redone in the map editor, 2026-12-25.)
   hayloft: {
     name: 'Hay Loft',
     theme: THEMES.barn,
     platforms: [
-      { x: 0.4,  y: 9,    w: 0.8,  h: 18, wall: true },   // walls (all the way down)
-      { x: 31.6, y: 9,    w: 0.8,  h: 18, wall: true },
-      { x: 16,   y: 17.65, w: 32,  h: 0.7, wall: true },  // ceiling (bottom 17.3, just above the score)
-      { x: 6.9,  y: 1.3,  w: 12.2, h: 2.6 },              // barn floor (top 2.6), hole from x 13 to 19
-      { x: 25.1, y: 1.3,  w: 12.2, h: 2.6 },
-      { x: 10.5, y: 5.3,  w: 3,    h: 0.4 },              // shelves (top 5.5)
-      { x: 21.5, y: 5.3,  w: 3,    h: 0.4 },
-      { x: 5,    y: 8.1,  w: 8,    h: 0.6 },              // lofts (top 8.4)
-      { x: 27,   y: 8.1,  w: 8,    h: 0.6 },
-      { x: 16,   y: 11.4, w: 6,    h: 0.4 },              // beam over the hole (top 11.6)
+      { x: 0.4, y: 9, w: 0.8, h: 18, wall: true },
+      { x: 31.6, y: 9, w: 0.8, h: 18, wall: true },
+      { x: 16, y: 17.65, w: 32, h: 0.7, wall: true },
+      { x: 6.9, y: 1.3, w: 12.2, h: 2.6 },
+      { x: 25.1, y: 1.3, w: 12.2, h: 2.6 },
+      { x: 10.5, y: 5.3, w: 3, h: 0.4 },
+      { x: 21.5, y: 5.3, w: 3, h: 0.4 },
+      { x: 5, y: 8.1, w: 8, h: 0.6 },
+      { x: 27, y: 8.1, w: 8, h: 0.6 },
+      { x: 16, y: 11.4, w: 6, h: 0.4 },
     ],
-    spawns: [{ x: 3.5, y: 2.6 }, { x: 28.5, y: 2.6 }, { x: 6.5, y: 8.4 }, { x: 25.5, y: 8.4 }],
-    patches: [{ x: 9.8, y: 2.6 }, { x: 22.2, y: 2.6 }, { x: 16, y: 11.6 }],
+    spawns: [
+      { x: 3.5, y: 2.6 }, { x: 28.5, y: 2.6 }, { x: 6.5, y: 8.4 }, { x: 25.5, y: 8.4 },
+    ],
+    patches: [
+      { x: 9.8, y: 2.6 }, { x: 22.2, y: 2.6 }, { x: 16, y: 11.6 },
+    ],
     bales: [
-      { x: 5.6, y: 2.6 }, { x: 6.65, y: 2.6 }, { x: 6.1, y: 3.4 }, { x: 12.4, y: 2.6 },     // left floor: stack + hole edge
-      { x: 26.4, y: 2.6 }, { x: 25.35, y: 2.6 }, { x: 25.9, y: 3.4 }, { x: 19.6, y: 2.6 },  // right floor
-      { x: 3, y: 8.4 }, { x: 29, y: 8.4 },                                                  // lofts
+      { x: 5.6, y: 2.6 }, { x: 6.65, y: 2.6 }, { x: 6.1, y: 3.4 }, { x: 12.4, y: 2.6 },
+      { x: 26.4, y: 2.6 }, { x: 25.35, y: 2.6 }, { x: 25.9, y: 3.4 }, { x: 19.6, y: 2.6 },
+      { x: 3, y: 8.4 }, { x: 29, y: 8.4 },
     ],
-    spikes: [], fires: [],
+    spikes: [],
+    fires: [],
+    movers: [],
+    cannons: [],
+    planks: [],
+    chains: [],
   },
-  // Two fields of wheat and a raised mound in the middle.
+  // Two fields of wheat and a raised mound in the middle. (Redone in the map editor, 2026-12-25.)
   field: {
     name: 'Scarecrow Field',
     theme: THEMES.sunset,
     platforms: [
-      { x: 5.5,  y: 3.4,   w: 9,   h: 1.2 },   // fields (top 4)
-      { x: 26.5, y: 3.4,   w: 9,   h: 1.2 },
-      { x: 16,   y: 4.4,   w: 7,   h: 1.2 },   // the mound (top 5)
-      { x: 6,    y: 7.35,  w: 3.5, h: 0.5 },   // side ledges (top 7.6)
-      { x: 26,   y: 7.35,  w: 3.5, h: 0.5 },
-      { x: 10.5, y: 10.35, w: 2.5, h: 0.5 },   // stepping ledges (top 10.6)
+      { x: 5.5, y: 3.4, w: 9, h: 1.2 },
+      { x: 26.5, y: 3.4, w: 9, h: 1.2 },
+      { x: 16, y: 4.4, w: 7, h: 1.2 },
+      { x: 6, y: 7.35, w: 3.5, h: 0.5 },
+      { x: 26, y: 7.35, w: 3.5, h: 0.5 },
+      { x: 10.5, y: 10.35, w: 2.5, h: 0.5 },
       { x: 21.5, y: 10.35, w: 2.5, h: 0.5 },
-      { x: 16,   y: 12.4,  w: 4,   h: 0.5 },   // the high perch (top 12.65)
+      { x: 16, y: 12.4, w: 4, h: 0.5 },
     ],
-    spawns: [{ x: 6.5, y: 4 }, { x: 25.5, y: 4 }, { x: 6, y: 7.6 }, { x: 26, y: 7.6 }],
-    patches: [{ x: 3.5, y: 4 }, { x: 28.5, y: 4 }, { x: 16, y: 5 }, { x: 16, y: 12.65 }],
-    bales: [{ x: 8.8, y: 4 }, { x: 23.2, y: 4 }],
-    spikes: [], fires: [],
+    spawns: [
+      { x: 6.5, y: 4 }, { x: 25.5, y: 4 }, { x: 6, y: 7.6 }, { x: 26, y: 7.6 },
+    ],
+    patches: [
+      { x: 3.5, y: 4 }, { x: 28.5, y: 4 }, { x: 16, y: 5 }, { x: 16, y: 12.65 },
+    ],
+    bales: [
+      { x: 8.8, y: 4 }, { x: 23.2, y: 4 },
+    ],
+    spikes: [],
+    fires: [],
+    movers: [],
+    cannons: [],
+    planks: [],
+    chains: [],
   },
-  // Little platforms over a floor of pitchforks.
+  // Little platforms over a floor of pitchforks. (Redone in the map editor, 2026-12-25.)
   pit: {
     name: 'Pitchfork Pit',
     theme: THEMES.dusk,
     platforms: [
-      { x: 16, y: 1.5,   w: 31,  h: 0.6 },   // floor under the pitchforks (top 1.8)
-      { x: 4,  y: 4.75,  w: 5,   h: 0.5 },   // start ledges (top 5)
-      { x: 28, y: 4.75,  w: 5,   h: 0.5 },
-      { x: 10, y: 6.25,  w: 3,   h: 0.5 },   // stepping stones (top 6.5)
-      { x: 22, y: 6.25,  w: 3,   h: 0.5 },
-      { x: 16, y: 4.25,  w: 3.5, h: 0.5 },   // low middle stone (top 4.5)
-      { x: 16, y: 9.25,  w: 4,   h: 0.5 },   // mid high (top 9.5)
-      { x: 5,  y: 9.75,  w: 3,   h: 0.5 },   // side highs (top 10)
-      { x: 27, y: 9.75,  w: 3,   h: 0.5 },
-      { x: 16, y: 12.75, w: 3,   h: 0.5 },   // top perch (top 13)
+      { x: 16, y: 1.5, w: 31, h: 0.6 },
+      { x: 4, y: 4.75, w: 5, h: 0.5 },
+      { x: 28, y: 4.75, w: 5, h: 0.5 },
+      { x: 10, y: 6.25, w: 3, h: 0.5 },
+      { x: 22, y: 6.25, w: 3, h: 0.5 },
+      { x: 16, y: 4.25, w: 3.5, h: 0.5 },
+      { x: 16, y: 9.25, w: 4, h: 0.5 },
+      { x: 5, y: 9.75, w: 3, h: 0.5 },
+      { x: 27, y: 9.75, w: 3, h: 0.5 },
+      { x: 16, y: 12.75, w: 3, h: 0.5 },
     ],
-    spawns: [{ x: 4.5, y: 5 }, { x: 27.5, y: 5 }, { x: 5, y: 10 }, { x: 27, y: 10 }],
-    patches: [{ x: 2.5, y: 5 }, { x: 29.5, y: 5 }, { x: 16, y: 4.5 }, { x: 16, y: 13 }],
-    bales: [{ x: 17.1, y: 9.5 }],
-    spikes: [{ x: 16, y: 1.8, w: 30.6 }],
+    spawns: [
+      { x: 4.5, y: 5 }, { x: 27.5, y: 5 }, { x: 5, y: 10 }, { x: 27, y: 10 },
+    ],
+    patches: [
+      { x: 2.5, y: 5 }, { x: 29.5, y: 5 }, { x: 16, y: 4.5 }, { x: 16, y: 13 },
+    ],
+    bales: [
+      { x: 17.1, y: 9.5 },
+    ],
+    spikes: [
+      { x: 16, y: 1.8, w: 30.6 },
+    ],
     fires: [],
+    movers: [],
+    cannons: [],
+    planks: [],
+    chains: [],
   },
   // A campground at night with a big bonfire in the middle.
   camp: {
@@ -126,29 +158,41 @@ const FIRST = {
     spikes: [],
     fires: [{ x: 16, y: 3.5, w: 1.8 }],
   },
-  // A test map with one of everything (off in the rotation by default).
+  // A test map with one of everything (off in the rotation by default). (Redone in the map editor, 2026-12-25.)
   testing: {
     name: 'Testing Grounds',
     theme: THEMES.plain,
     platforms: [
-      { x: 7,    y: 4,   w: 10,  h: 0.8 },   // left ground (top 4.4)
-      { x: 25,   y: 4,   w: 10,  h: 0.8 },   // right ground
-      { x: 16,   y: 9.5, w: 6,   h: 0.6 },   // top middle (top 9.8)
-      { x: 2.5,  y: 8.5, w: 3,   h: 0.5 },   // high ledges
-      { x: 29.5, y: 8.5, w: 3,   h: 0.5 },
-      { x: 16,   y: 1.5, w: 8.4, h: 0.6 },   // pit floor under the pitchforks (top 1.8, above the help text)
+      { x: 7, y: 4, w: 10, h: 0.8 },
+      { x: 25, y: 4, w: 10, h: 0.8 },
+      { x: 16, y: 9.5, w: 6, h: 0.6 },
+      { x: 2.5, y: 8.5, w: 3, h: 0.5 },
+      { x: 29.5, y: 8.5, w: 3, h: 0.5 },
+      { x: 16, y: 1.5, w: 8.4, h: 0.6 },
     ],
-    spawns: [{ x: 5, y: 4.4 }, { x: 24, y: 4.4 }, { x: 8, y: 4.4 }, { x: 21, y: 4.4 }],
-    patches: [{ x: 4, y: 4.4 }, { x: 22, y: 4.4 }, { x: 16, y: 9.8 }],
-    bales: [{ x: 10.4, y: 4.4 }, { x: 11.45, y: 4.4 }, { x: 10.9, y: 5.2 }, { x: 25.8, y: 4.4 }],
-    spikes: [{ x: 16, y: 1.8, w: 8 }],
-    fires: [{ x: 28.2, y: 4.4, w: 1.4 }],
-    movers: [{ x: 13.5, y: 4.15, w: 3, h: 0.5, x2: 18.5, y2: 4.15, speed: 2.5, pause: 1 }],   // a ferry over the pit
-    cannons: [   // gourds at the left ground (where you start), one every 2 s: a lob from the high ledge, a flat shot from under the top middle
+    spawns: [
+      { x: 5, y: 4.4 }, { x: 24, y: 4.4 }, { x: 8, y: 4.4 }, { x: 21, y: 4.4 },
+    ],
+    patches: [
+      { x: 4, y: 4.4 }, { x: 22, y: 4.4 }, { x: 16, y: 9.8 },
+    ],
+    bales: [
+      { x: 10.4, y: 4.4 }, { x: 11.45, y: 4.4 }, { x: 10.9, y: 5.2 }, { x: 25.8, y: 4.4 },
+    ],
+    spikes: [
+      { x: 16, y: 1.8, w: 8 },
+    ],
+    fires: [
+      { x: 28.2, y: 4.4, w: 1.4 },
+    ],
+    movers: [
+      { x: 13.5, y: 4.15, w: 3, h: 0.5, x2: 18.5, y2: 4.15, speed: 2.5, pause: 1 },
+    ],
+    cannons: [
       { x: 3.5, y: 8.75, face: 'top', aim: 49, speed: 6, every: 4, delay: 2 },
       { x: 13.6, y: 9.2, face: 'bottom', aim: -169, speed: 16, every: 4, delay: 4 },
     ],
-    planks: [   // over the right ground: a plank on one chain (it tips under you) and a two-chain bridge up to the high ledge
+    planks: [
       { x: 21.5, y: 7.6, w: 3, h: 0.3 },
       { x: 25.9, y: 8.1, w: 4, h: 0.3 },
     ],

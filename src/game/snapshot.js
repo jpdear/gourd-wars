@@ -9,6 +9,7 @@ import { trapOpen } from './traps.js'
 import { plankSnapshot, restingPlanks } from './planks.js'
 import { BALE } from './level.js'
 import { mapDef } from '../maps/builtin.js'
+import { ridingAt, snapshotPoses } from './riding.js'
 import { lerp, r3, wrapAngle } from '../util/math.js'
 
 export const PART_NAMES = ['torso', 'head', 'thighL', 'thighR', 'shinL', 'shinR', 'armL', 'armR', 'forearmL', 'forearmR']
@@ -139,9 +140,11 @@ export function stillSnapshot(id, map = mapDef(id)) {
 export const snapPlayer = (snap, slot) => snap.players.find(p => p.slot === slot)
 
 // A patch from a snapshot, with where it is (from the map), in the same shape the patch helpers expect.
+// (On a moving platform or plank, where that piece is in the snapshot; its plank gone: below the map.)
 export function patchView(snap, i) {
-  const def = mapDef(snap.map).patches[i]
-  return { x: def.x, y: def.y, ...snap.patches[i] }
+  const map = mapDef(snap.map), def = map.patches[i]
+  const at = ridingAt(map, def, snapshotPoses(snap)) || { x: def.x, y: -10 }
+  return { x: at.x, y: at.y, ...snap.patches[i] }
 }
 
 // Blend two snapshots: t = 0 gives a, t = 1 gives b.

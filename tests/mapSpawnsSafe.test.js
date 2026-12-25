@@ -3,7 +3,7 @@
 // get hurt or die just for standing where the map starts them.
 import { describe, expect, it } from 'vitest'
 import { CONFIG } from '../src/config.js'
-import { addPlayer, createGame, loadMap, stepGame } from '../src/game/game.js'
+import { addPlayer, createGame, resetRound, stepGame } from '../src/game/game.js'
 import { emptyInput } from '../src/game/input.js'
 import { BUILTIN_MAP_IDS, MAPS } from '../src/maps/builtin.js'
 
@@ -17,9 +17,10 @@ describe('standing on a spawn is safe', () => {
       for (let first = 0; first < spots.length; first += 4) {
         const game = createGame({ spawnsBySlot: true })
         for (const slot of [0, 1, 2, 3]) addPlayer(game, slot)
-        loadMap(game, id)
+        game.mapChoice = id
+        resetRound(game)   // (a real round start: planks and bales built, moving platforms at their start)
         const mine = game.players.map((p, i) => spots[(first + i) % spots.length])
-        game.players.forEach((p, i) => { p.spawn = mine[i]; p.respawn() })
+        game.players.forEach((p, i) => { p.spawn = mine[i]; p.respawn(game) })
         const inputs = [0, 1, 2, 3].map(() => emptyInput())
         for (let step = 0; step < SECONDS * 60; step++) {
           stepGame(game, inputs)
