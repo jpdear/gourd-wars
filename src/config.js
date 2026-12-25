@@ -100,7 +100,7 @@ export const CONFIG = {
     balePushSpeed: 3.5,      // ...fading out as it approaches this speed (it settles around 2 m/s)
     fireDps: 15,             // bonfire damage per second (dealt in small ticks)
     fireHop: 10,             // m/s pop out of the flames
-    spikeDamage: 25,         // touching pitchforks (health is 50: two touches knock you out)
+    spikeDamage: 10,         // touching pitchforks (health is 50: five touches knock you out)
     spikeCooldown: 0.5,      // ...then no more pitchfork damage for this long, however many tines you touch
     spikeBounce: 12,         // m/s pop up off the tines
   },

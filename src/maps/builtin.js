@@ -4,7 +4,7 @@
 //   spawns     feet positions players start at: 4 to 8, belonging to nobody (each map, everyone gets a random one)
 //   patches    pumpkin patches {x, y, only?} (on platform tops; only = always grows that type)
 //   bales      hay bales {x, y}: y = the surface they sit on
-//   spikes     pitchfork rows {x, y, w}: y = base, tines point up (instant kill)
+//   spikes     pitchfork rows {x, y, w}: y = base, tines point up (damage and a bounce: see config.js)
 //   fires      bonfires {x, y, w}: y = base (damage + a hop out)
 //   movers     moving platforms {x, y, w, h, x2, y2, speed, pause}: slide from (x, y) to (x2, y2)
 //              and back at about speed m/s, waiting pause seconds at each end (optional)
