@@ -1,4 +1,4 @@
-// This browser's custom maps (made in the map editor): the My Maps list, opening the editor,
+// This browser's custom maps (made in the map editor): the My Maps grid, opening the editor,
 // play testing, and sharing maps as codes.
 import { loadMap, resetRound } from '../game/game.js'
 import { MAPS, mapIds } from '../maps/builtin.js'
@@ -15,6 +15,7 @@ import { resize } from './view.js'
 export let customMaps = []
 export let playtestId = null   // playing a map from the editor (the Esc menu's Exit goes back to the editor)
 let deleteArmed = null         // the map whose Delete was clicked once
+let moreOpen = null            // the map whose ··· menu is open
 let exportCode = ''
 
 // Load the saved maps (before the menus are built: the map pickers list them).
@@ -73,7 +74,8 @@ function removeCustomMap(id) {
 
 export function showMyMaps(status = '') {
   deleteArmed = null
-  app.menu.showMyMaps(customMaps, null)
+  moreOpen = null
+  app.menu.showMyMaps(customMaps)
   app.menu.setText('maps-status', status)
   app.menu.show('maps')
 }
@@ -148,11 +150,15 @@ export function duplicateBuiltin(id) {
   openEditor(def.id)
 }
 
-// One of a map's buttons in the My Maps list: map-play, map-edit, map-copy, map-code, map-delete.
+// One of a map's buttons in the My Maps grid: map-play, map-edit, map-more (its ··· menu), map-copy, map-code, map-delete.
 export function myMapAction(what, id) {
   const def = customMaps.find(d => d.id === id)
   if (!def) return
-  if (what === 'map-play') startPlaytest(id)
+  if (what === 'map-more') {
+    deleteArmed = null
+    moreOpen = moreOpen === id ? null : id
+    app.menu.showMyMaps(customMaps, { more: moreOpen })
+  } else if (what === 'map-play') startPlaytest(id)
   else if (what === 'map-edit') openEditor(id)
   else if (what === 'map-copy') { storeCustomMap(duplicateMap(id, uniqueName(`${def.name.slice(0, 27)} copy`))); showMyMaps() }
   else if (what === 'map-code') {
@@ -162,7 +168,7 @@ export function myMapAction(what, id) {
     app.menu.showExportCode(exportCode)
     app.menu.show('export')
   } else if (what === 'map-delete') {
-    if (deleteArmed !== id) { deleteArmed = id; app.menu.showMyMaps(customMaps, id); return }
+    if (deleteArmed !== id) { deleteArmed = id; app.menu.showMyMaps(customMaps, { more: id, sure: id }); return }
     removeCustomMap(id)
     showMyMaps(`Deleted "${def.name}".`)
   }

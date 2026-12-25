@@ -6,7 +6,8 @@ import { CONFIG } from '../config.js'
 import { patchRot } from './patches.js'
 import { PUMPKIN_TYPES } from './pumpkinTypes.js'
 import { trapOpen } from './traps.js'
-import { plankSnapshot } from './planks.js'
+import { plankSnapshot, restingPlanks } from './planks.js'
+import { BALE } from './level.js'
 import { mapDef } from '../maps/builtin.js'
 import { lerp, r3, wrapAngle } from '../util/math.js'
 
@@ -121,6 +122,18 @@ export function coatInWorld(snap, z) {
   const c = Math.cos(p.angle), s = Math.sin(p.angle), at = x => ({ x: p.x + x * c - z.y * s, y: p.y + x * s + z.y * c })
   const a = at(z.x0), b = at(z.x1)
   return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y: (a.y + b.y) / 2 }
+}
+
+// A map standing still: nobody on it, nothing happening, everything where it starts (the map editor's view,
+// and My Maps' pictures). map: its pieces (a map from MAPS, or the editor's map being made).
+export function stillSnapshot(id, map = mapDef(id)) {
+  return {
+    time: 0, map: id, players: [], pumpkins: [], holes: [], strikes: [], traps: [], cannons: [], movers: map.movers.map(m => ({ x: m.x, y: m.y })),
+    bales: map.bales.map((b, i) => ({ id: i, x: b.x, y: b.y + BALE.h / 2, angle: 0, health: 1, frozen: false, sticky: false, floating: false })),
+    patches: map.patches.map(p => ({ state: 'ripe', growth: 1, rot: 0, typeName: p.only || 'classic', superRare: false })),
+    ...restingPlanks(map),
+    timeScale: 1, transition: null, match: null,
+  }
 }
 
 export const snapPlayer = (snap, slot) => snap.players.find(p => p.slot === slot)

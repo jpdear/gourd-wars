@@ -58,7 +58,7 @@
 #menu .stepper button { width: 36px; height: 36px; padding: 0; font: 600 20px/1 var(--font-text); }
 #menu .stepper span { min-width: 90px; font: 400 18px/1 var(--font-display); letter-spacing: 0.04em; }
 #menu .hidden { display: none !important; }
-#menu .map-select, #menu .map-rotation, #menu .dup-list { display: flex; flex-direction: column; gap: 6px; }
+#menu .map-select, #menu .map-rotation { display: flex; flex-direction: column; gap: 6px; }
 #menu .map-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 6px; }
 #menu .map-grid button { padding: 9px 4px 6px; font-size: 14px; }
 #menu .pumpkin-list { display: flex; flex-direction: column; gap: 8px; }
@@ -92,12 +92,37 @@
   font: 12px var(--font-mono); word-break: break-all;
 }
 #menu textarea:focus { outline: none; border-color: var(--pumpkin); }
-#menu .my-maps { display: flex; flex-direction: column; gap: 8px; }
-#menu .my-map { padding: 8px; border-radius: 8px; background: var(--paper-2); text-align: left; }
-#menu .my-map-name { margin-bottom: 6px; font-weight: 600; overflow-wrap: anywhere; }
-#menu .my-map-name .warn { color: var(--hit); font-size: 12px; font-weight: 400; }
-#menu .my-map-buttons { display: flex; gap: 5px; }
-#menu .my-map-buttons button { flex: 1; padding: 8px 2px 5px; font-size: 13px; }
+/* My Maps (Map Editor): a wide card; a grid of map tiles (picture, name + ···, Play / Edit), and the built-in maps' pictures */
+#menu[data-screen=maps] .card { width: min(1000px, calc(100vw - 32px)); text-align: left; }
+#menu .maps-top { display: flex; align-items: center; gap: 10px; }
+#menu .maps-top .maps-head { flex: 1; }
+#menu .maps-top button { padding: 11px 18px 8px; font-size: 17px; }
+#menu .maps-head { margin: 0; color: var(--muted); font-size: 13px; }
+#menu .maps-head b { color: var(--ink); font-size: 17px; font-weight: 600; margin-right: 6px; }
+#menu [data-text=maps-status]:empty { display: none; }
+#menu .my-maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-bottom: 8px; }
+#menu .my-maps .empty { grid-column: 1 / -1; padding: 18px; border-radius: 12px; background: var(--paper-2); text-align: center; }
+#menu .map-tile { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: var(--paper-2); }
+#menu .pic { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--paper-edge); }
+#menu .pic canvas, #menu .dup-builtin canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; cursor: inherit; }   /* (not the game canvas's full-screen size: base.css) */
+#menu .pic .fix { position: absolute; left: 6px; top: 6px; padding: 3px 9px 2px; border-radius: 999px; background: var(--hit); color: var(--white); font: 600 12px var(--font-text); }
+#menu .tile-name { display: flex; align-items: center; gap: 6px; }
+#menu .tile-name span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px var(--font-text); color: var(--ink); }
+#menu button.more { --edge: transparent; width: 34px; height: 28px; padding: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 700 16px/1 var(--font-text); box-shadow: none; }
+#menu button.more:hover, #menu button.more[aria-expanded="true"] { background: var(--paper-edge); transform: none; box-shadow: none; }
+#menu .tile-actions { display: flex; gap: 6px; }
+#menu .tile-actions button { flex: 1; padding: 9px 6px 6px; font-size: 15px; }
+#menu .tile-actions button:disabled { opacity: 0.45; cursor: default; transform: none; }
+#menu .more-open .tile-actions { visibility: hidden; }   /* (its ··· menu sits over them) */
+#menu .tile-menu { position: absolute; z-index: 2; right: 8px; top: calc(100% - 52px); width: 170px; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 12px; background: var(--ink); box-shadow: 0 6px 0 rgba(31, 25, 21, 0.35); }
+#menu .tile-menu button { --edge: transparent; padding: 8px 10px; border-radius: 8px; background: transparent; color: var(--paper); font: 500 14px var(--font-text); letter-spacing: 0; text-align: left; box-shadow: none; }
+#menu .tile-menu button:hover { background: var(--ink-hover); transform: none; box-shadow: none; }
+#menu .tile-menu button.bad { color: var(--problem-err-text, #ff8a98); }
+#menu .dup-builtin { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+#menu .dup-builtin button { --edge: transparent; display: flex; flex-direction: column; gap: 5px; padding: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 500 14px var(--font-text); letter-spacing: 0; text-align: left; box-shadow: none; }
+#menu .dup-builtin button canvas { border-radius: 8px; }
+#menu .dup-builtin button:hover { background: transparent; box-shadow: none; }
+#menu .dup-builtin button:hover canvas { outline: 3px solid var(--pumpkin); }
 #menu button:disabled, #menu button:disabled:hover { opacity: 0.35; cursor: default; transform: none; box-shadow: 0 4px 0 var(--edge); }
 #menu button.danger { --edge: var(--hit-edge); background: var(--hit); color: var(--white); }
 #menu button.danger:hover { background: var(--hit-hover); }

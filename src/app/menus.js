@@ -165,6 +165,7 @@ const ACTIONS = {
   dup: id => duplicateBuiltin(id),
   'map-play': id => myMapAction('map-play', id),
   'map-edit': id => myMapAction('map-edit', id),
+  'map-more': id => myMapAction('map-more', id),
   'map-copy': id => myMapAction('map-copy', id),
   'map-code': id => myMapAction('map-code', id),
   'map-delete': id => myMapAction('map-delete', id),

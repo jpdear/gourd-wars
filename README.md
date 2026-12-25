@@ -67,6 +67,7 @@ src/
                       palette.js: every color and font the canvas uses; shading.js: the two-tone shadow side
                       scenery.js: map backdrops (cached), their moving parts and weather, and platform tops
                       effects.js: particles, blast clouds and popups (made locally from game events)
+                      mapPicture.js: a map's still picture (My Maps' tiles), drawn by the renderer
                       anims.js: the bits of gourds that move on their own (blinking lights, glows, trails)
                       gfx.js: your graphics settings as the drawing reads them (colorblind colors, shake, ...)
                       statusLooks.js: how bales and players look damaged, frozen or glued
@@ -78,7 +79,7 @@ src/
   app/                runs it all in the page:
     app.js              startup + the frame loop          session.js  practice / couch / host / join
     settings.js         saved choices (pumpkins, maps…)   menus.js    what the buttons do
-    customMaps.js       My Maps, editor, play tests       controls.js keyboard + mouse
+    customMaps.js       My Maps grid, editor, play tests  controls.js keyboard + mouse
     feedback.js         Feedback → Google Form            keybinds.js your keybinds
     graphics.js         graphics + accessibility settings gamepad.js  reading controllers
     couch.js            Local Game (lobby, dropped pads)  seats.js    which controller plays whom

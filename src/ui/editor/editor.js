@@ -25,7 +25,7 @@
 import { CONFIG } from '../../config.js'
 import { CANNON, CANNON_FACES, cannonParts, cannonPath, clampAim, mountPoint } from '../../game/cannons.js'
 import { BALE } from '../../game/level.js'
-import { restingPlanks } from '../../game/planks.js'
+import { stillSnapshot } from '../../game/snapshot.js'
 import { PUMPKIN_TYPES, SPAWNABLE_TYPES } from '../../game/pumpkinTypes.js'
 import { MAPS } from '../../maps/builtin.js'
 import { MAP_LIMITS, MIN_SPAWNS, checkMap, fillSpawns, roomToStand, toRuntimeMap } from '../../maps/mapData.js'
@@ -1162,15 +1162,7 @@ export function createEditor(canvas, view, hooks) {
     // after the map's been fit into the window: zoom and pan it (the view's scale and offsets) as the camera says
     aim,
     // what render() draws: the map with its bales and ripe patches, no players
-    snapshot() {
-      return {
-        time: 0, map: EDITOR_MAP_ID, players: [], pumpkins: [], holes: [], strikes: [], traps: [], cannons: [], movers: def.movers.map(m => ({ x: m.x, y: m.y })),
-        bales: def.bales.map((b, i) => ({ id: i, x: b.x, y: b.y + BALE.h / 2, angle: 0, health: 1, frozen: false, sticky: false, floating: false })),
-        patches: def.patches.map(p => ({ state: 'ripe', growth: 1, rot: 0, typeName: p.only || 'classic', superRare: false })),
-        ...restingPlanks(def),
-        timeScale: 1, transition: null, match: null,
-      }
-    },
+    snapshot() { return stillSnapshot(EDITOR_MAP_ID, def) },
     drawOverlay,
     onKey,
   }

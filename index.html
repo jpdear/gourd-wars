@@ -129,15 +129,15 @@
       <button class="primary" data-act="pumpkins-done">Done</button>
     </div>
     <div class="screen" data-screen="maps" data-title="Map Editor">
-      <p class="label note">Your maps (when you host, your friends get them too)</p>
-      <div class="my-maps"></div>
-      <p class="status" data-text="maps-status"></p>
-      <button class="primary" data-act="map-new">New Map</button>
-      <button data-act="show-import">Import a Map Code</button>
-      <div class="dup-list">
-        <p class="label note">Or start from a copy of a built-in map</p>
-        <div class="map-grid dup-builtin"></div>
+      <div class="maps-top">
+        <p class="maps-head"><b>Your maps</b> <span>When you host, your friends get them too</span></p>
+        <button data-act="show-import">Import Code</button>
+        <button class="primary" data-act="map-new">+ New Map</button>
       </div>
+      <p class="status" data-text="maps-status"></p>
+      <div class="my-maps"></div>
+      <p class="maps-head"><b>Start from a built-in map</b></p>
+      <div class="dup-builtin"></div>
       <button class="quiet" data-act="maps-back">Back</button>
     </div>
     <div class="screen" data-screen="import" data-title="Import a Map">

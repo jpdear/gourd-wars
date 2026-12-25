@@ -10,6 +10,7 @@ import { CATEGORIES, LIMITS } from '../app/feedback.js'
 import { GRAPHICS, canFullscreen } from '../app/graphics.js'
 import { MAX_PLAYERS } from '../config.js'
 import { playerColor, playerName } from '../render/gfx.js'
+import { drawMapPicture } from '../render/mapPicture.js'
 import { BUILTIN_MAP_IDS, MAPS, mapIds } from '../maps/builtin.js'
 import { CODE_ALPHABET, CODE_LENGTH } from '../net/protocol.js'
 import { GAME_VERSION } from '../version.js'
@@ -67,7 +68,7 @@ export function createMenu(onAction) {
       <div class="stepper"><button data-act="dummies-down">−</button><span data-text="dummy-count"></span><button data-act="dummies-up">+</button></div>`
   }
   root.querySelector('[data-text=version]').textContent = 'v' + GAME_VERSION
-  root.querySelector('.dup-builtin').innerHTML = BUILTIN_MAP_IDS.map(id => `<button data-act="dup:${id}">${MAPS[id].name}</button>`).join('')
+  root.querySelector('.dup-builtin').innerHTML = BUILTIN_MAP_IDS.map(id => `<button data-act="dup:${id}"><canvas data-pic="${id}"></canvas><span>${MAPS[id].name}</span></button>`).join('')
   const mapCodeInput = root.querySelector('[data-input=map-code]'), exportInput = root.querySelector('[data-input=export-code]')
   const codeInput = root.querySelector('[data-input=join-code]')
   root.querySelector('.code-grid').innerHTML = [...CODE_ALPHABET].map(c => `<button data-act="code-key:${c}">${c}</button>`).join('')
@@ -134,27 +135,26 @@ export function createMenu(onAction) {
     },
     clearFeedback() { messageInput.value = nameInput.value = emailInput.value = ''; showCount() },
     showExportCode(code) { exportInput.value = code; setTimeout(() => exportInput.select(), 0) },
-    // the My maps list (names are shown as plain text: they can come from anywhere)
-    showMyMaps(defs, confirmDelete) {
+    // the My Maps grid: a tile per map (its picture, name, Play / Edit, and a ··· menu: Make a Copy, Map Code,
+    // Delete). more: the map whose ··· menu is open; sure: the map whose Delete was clicked once. (Names are
+    // shown as plain text: they can come from anywhere.) Draws the built-in maps' pictures too.
+    showMyMaps(defs, { more = null, sure = null } = {}) {
       const list = root.querySelector('.my-maps')
-      list.replaceChildren()
-      for (const d of defs) {
-        const row = document.createElement('div')
-        row.className = 'my-map'
-        const name = document.createElement('div')
-        name.className = 'my-map-name'
-        name.textContent = d.name + ' '
-        const playable = MAPS[d.id] && MAPS[d.id].playable !== false
-        if (!playable) name.insertAdjacentHTML('beforeend', '<span class="warn">(needs fixing before it can be played)</span>')
-        const buttons = document.createElement('div')
-        buttons.className = 'my-map-buttons'
-        buttons.innerHTML = `<button data-act="map-play:${d.id}"${playable ? '' : ' disabled'}>Play</button><button data-act="map-edit:${d.id}">Edit</button>` +
-          `<button data-act="map-copy:${d.id}">Copy</button><button data-act="map-code:${d.id}">Code</button>` +
-          `<button class="danger" data-act="map-delete:${d.id}">${confirmDelete === d.id ? 'Sure?' : 'Delete'}</button>`
-        row.append(name, buttons)
-        list.appendChild(row)
-      }
-      if (!defs.length) list.innerHTML = '<p class="label note">No maps yet. Make one!</p>'
+      list.replaceChildren(...defs.map(d => {
+        const playable = MAPS[d.id] && MAPS[d.id].playable !== false, open = more === d.id
+        const tile = document.createElement('div')
+        tile.className = 'map-tile' + (open ? ' more-open' : '')
+        tile.innerHTML = `<div class="pic"><canvas data-pic="${d.id}"></canvas>${playable ? '' : '<span class="fix">Needs fixing</span>'}</div>
+          <div class="tile-name"><span></span><button class="more" data-act="map-more:${d.id}" aria-expanded="${open}">···</button></div>
+          <div class="tile-actions"><button class="primary" data-act="map-play:${d.id}"${playable ? '' : ' disabled'}>Play</button><button data-act="map-edit:${d.id}">Edit</button></div>
+          ${open ? `<div class="tile-menu" role="menu"><button role="menuitem" data-act="map-copy:${d.id}">Make a Copy</button><button role="menuitem" data-act="map-code:${d.id}">Map Code</button>` +
+            `<button role="menuitem" class="bad" data-act="map-delete:${d.id}">${sure === d.id ? 'Sure? Delete it' : 'Delete'}</button></div>` : ''}`
+        tile.querySelector('.tile-name span').textContent = d.name
+        tile.querySelector('.more').setAttribute('aria-label', `More for ${d.name}`)
+        return tile
+      }))
+      if (!defs.length) list.innerHTML = '<p class="label note empty">No maps yet. Make one, or start from a built-in map below!</p>'
+      for (const c of root.querySelectorAll('[data-screen=maps] canvas[data-pic]')) drawMapPicture(c, c.dataset.pic)
     },
     showSettings(settings) {
       for (const mode of MATCH_MODES) {
